@@ -9,7 +9,19 @@
   <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/History-CHANGELOG-informational" alt="Changelog" /></a>
 </p>
 
-**OceanBlast** is an open-source research and emulation project targeting the **Nikko digiBLAST** (2005), a European multimedia handheld console powered by the Samsung OCEAN-L-20 System-on-a-Chip (Samsung S3C2410A architecture, ARM920T CPU core running U-Boot 1.1.2 and embedded Linux 2.6.11).
+**OceanBlast** is an open-source research and emulation project targeting the **Nikko digiBLAST** (2005), a European multimedia handheld console powered by the Samsung OCEAN-L-2D System-on-a-Chip (Samsung S3C2410A architecture, ARM920T CPU core running U-Boot 1.1.2 and embedded Linux 2.6.11).
+
+---
+
+## What's New in v0.4.3
+
+A huge thank you to **gorgyrip** for sharing an incredible amount of real-hardware information, photos of the console internals and cartridges, and real-hardware gameplay references. Since I don't own a physical digiBLAST, those insights made it possible to bring OceanBlast much closer to the actual hardware:
+
+* **Working `24C08` 1 KB Cartridge Saves:** Physical cartridges use a 1 KB `24C08` I2C EEPROM (`0x50–0x53`), not a 2 KB `24C16`. OceanBlast now matches this hardware layout so the digiBLAST Linux kernel auto-detects `24C08` cleanly and in-game saves persist across sessions *(existing 2048-byte `.nvram` files migrate automatically)*.
+* **16 MB Physical SDRAM & `OCEAN-L-2D` SoC:** Mainboard inspection confirmed `2× SAMSUNG K4S641632H-UC75` (16 MB total SDRAM) and the `OCEAN-L-2D` SoC (paired with the Giantplus `GPG24164IS1` Color STN display). OceanBlast now emulates the exact 16 MB SDRAM size and corrects the SoC identifier from `OCEAN-L-20` to `OCEAN-L-2D`.
+* **Real-Hardware Timing Calibration:** Side-by-side timing checks against real hardware showed *Wade Hixton's Counter Punch* was running ~15% fast at ratio `6`. Adjusting its profile to ratio `5` (100 MIPS) brings Round 1 pacing within ~1.4% of the real console while also lowering host CPU load; *Superstar Chefs* was confirmed on pace at ratio `3`.
+
+*For earlier updates (including `v0.4.2` audio, x64 JIT, and 32-bit Windows fixes), see [CHANGELOG.md](CHANGELOG.md).*
 
 ---
 
@@ -17,7 +29,7 @@
 
 OceanBlast was built from very little public documentation — mostly from cartridge dumps, scattered notes shared by a handful of people online, and even **photos of opened cartridges on Reddit** used to identify the chips on the board. I own neither a real digiBLAST console nor any cartridges to test against — a huge thank you to all the dumpers out there who made this project possible!
 
-**`v0.4.2`** focuses on sound and accuracy:
+Earlier, **`v0.4.2`** focused on sound and accuracy:
 
 1. **Audio fixes:** *Wade Hixton's Counter Punch* no longer plays wrong notes or stutters, and the crackling in *DigiQUAD* and *Crazy Jack* is gone. Sound effects also arrive faster: the delay inside the emulator drops from about 80 ms to about 40 ms.
 2. **Smoother x64 JIT:** Far fewer instructions fall back to the slower interpreter, which helps with scene changes, for example in the *Gormiti* intros. The three *Gormiti* games now use a higher CPU setting, so the intro video and the narration stay in sync.
@@ -77,10 +89,10 @@ Load the MP3 firmware cartridge to create a separate **256-MB FAT16 music store*
 
 | Package | Target Platform | Execution Engine & Graphics |
 | :--- | :--- | :--- |
-| **`oceanblast-v0.4.2-windows7-11-x64.zip`** (`bin/oceanblast.exe`) | Windows 7 SP1 – Windows 11 (64-bit) | **x86-64 Native JIT + Interpreter Hybrid**, dynamic D3D11/DXGI VSync with automatic GDI fallback |
-| **`oceanblast-v0.4.2-windows7-11-x86.zip`** (`bin/oceanblast-x86.exe`) | Windows 7 SP1 – Windows 11 (32-bit x86, SSE2) | **Profile-Guided (PGO) ARM920T Interpreter** (no JIT; heavy titles such as *Wade* run below full speed), dynamic D3D11/DXGI VSync with automatic GDI fallback |
-| **`oceanblast-v0.4.2-linux-x64.tar.gz`** (`oceanblast`) | Linux x86-64 (GLIBC 2.38+, SDL2) | **x86-64 Native JIT (System-V ABI) + Interpreter Hybrid**, SDL2 video/audio/gamepad |
-| **`oceanblast-v0.4.2-linux-arm64.tar.gz`** (`oceanblast`) | Linux ARM64 (`aarch64`, GLIBC 2.38+, SDL2) | **ARM920T + FPA11 Interpreter**, SDL2 video/audio/gamepad |
+| **`oceanblast-v0.4.3-windows7-11-x64.zip`** (`bin/oceanblast.exe`) | Windows 7 SP1 – Windows 11 (64-bit) | **x86-64 Native JIT + Interpreter Hybrid**, dynamic D3D11/DXGI VSync with automatic GDI fallback |
+| **`oceanblast-v0.4.3-windows7-11-x86.zip`** (`bin/oceanblast-x86.exe`) | Windows 7 SP1 – Windows 11 (32-bit x86, SSE2) | **ARM920T Interpreter** (no JIT; heavy titles such as *Wade* at 100 MIPS may run below full speed), dynamic D3D11/DXGI VSync with automatic GDI fallback |
+| **`oceanblast-v0.4.3-linux-x64.tar.gz`** (`oceanblast`) | Linux x86-64 (GLIBC 2.41+, SDL2) | **x86-64 Native JIT (System-V ABI) + Interpreter Hybrid**, SDL2 video/audio/gamepad |
+| **`oceanblast-v0.4.3-linux-arm64.tar.gz`** (`oceanblast`) | Linux ARM64 (`aarch64`, GLIBC 2.41+, SDL2) | **ARM920T + FPA11 Interpreter**, SDL2 video/audio/gamepad |
 
 Double-click `bin/oceanblast.exe` on Windows (or download an archive from [GitHub Releases](https://github.com/Vashiel/OceanBlast/releases)) to start:
 
@@ -122,7 +134,7 @@ All 11 tested commercial game cartridges boot autonomously through Steppingstone
 | **Rayman 3** `[G] (M10)` | Yes | Intro, Title & In-Game Levels | Smooth (Auto 4×) | 16-bpp RGB565; ~40 frame submissions/s |
 | **Spider-Man: Mysterio's Menace** `[G] (EN)` | Yes | Main Menu, Story & In-Game | Plays (Auto 3×) | 16-bpp RGB565 |
 | **Superstar Chefs** `[G] (EN)` | Yes | Menus & In-Game Levels | Smooth (Auto 3×) | Native 12-bpp LCD444; FPA11 audio synthesis & EEPROM health migration |
-| **Wade Hixton's Counter Punch** `[G] (EN)` | Yes | Intro, Title & Boxing Matches | Plays (Auto 6×) | Native 12-bpp LCD444 (`GPH8 = 1`); ~90% native x86-64 JIT execution |
+| **Wade Hixton's Counter Punch** `[G] (EN)` | Yes | Intro, Title & Boxing Matches | Plays (Auto 5×) | Native 12-bpp LCD444 (`GPH8 = 1`); ~90% native x86-64 JIT execution |
 
 ### 2. Video & Combined Game+Video Cartridges
 
@@ -137,16 +149,16 @@ All 11 tested commercial game cartridges boot autonomously through Steppingstone
 
 ## Hardware & Emulated Subsystems
 
-| Subsystem | S3C2410A / OCEAN-L-20 Specification | OceanBlast Implementation |
+| Subsystem | S3C2410A / OCEAN-L-2D Specification | OceanBlast Implementation |
 | :--- | :--- | :--- |
 | **x86-64 JIT Backend** | ARM920T (ARMv4T 32-bit ARM + 16-bit Thumb) | Shared ARM/Thumb IR, single-pass `x86::Assembler`, shared Windows x64 entry bridge (`R12`/`R13`), 4,096-bucket intrusive cache, 2-way guarded window links, inline TLB reads, per-4 KB TLB mapping generations ([docs/115](docs/115_shared_native_entry_and_dispatch.md), [docs/116](docs/116_page_tlb_generation_and_flat_mmio.md)) |
 | **Interpreter, FPA11 & MMU** | ARM920T CP15, 16 KB I/D-Cache, MMU | Reference/fallback interpreter, direct FPA11 (`cp1`/`cp2`) hardware float execution, compact 8-byte 2,048-entry TLB, $O(1)$ MVA invalidation, and Linux COW permission faults ([docs/44](docs/44_superstar_chefs_analysis_and_fix.md), [docs/82](docs/82_compact_tlb_entries.md)) |
-| **Memory & Flat MMIO Bus** | 4 KB Steppingstone SRAM (`0x00000000`), 32 MB SDRAM (`0x30000000`) | Autonomous 4 KB NAND boot copy, SDRAM mirror (`0x32000000`), and `constexpr`-indexed flat `O(1)` S3C2410 MMIO register table ([docs/01](docs/01_memory_map.md), [docs/116](docs/116_page_tlb_generation_and_flat_mmio.md)) |
+| **Memory & Flat MMIO Bus** | 4 KB Steppingstone SRAM (`0x00000000`), 16 MB SDRAM (`0x30000000`) | Autonomous 4 KB NAND boot copy, SDRAM mirror (`0x32000000`), and `constexpr`-indexed flat `O(1)` S3C2410 MMIO register table ([docs/01](docs/01_memory_map.md), [docs/116](docs/116_page_tlb_generation_and_flat_mmio.md)) |
 | **NAND Flash & USB OHCI** | S3C2410 NAND (`0x4E000000`), USB Host (`0x49000000`) | Read ID (`0x90`), 512+16 raw OOB passthrough, 1-bit Hamming ECC synthesis, and opt-in OHCI USB 1.1 mass storage ([docs/39](docs/39_photographed_cartridge_hardware.md), [docs/51](docs/51_mp3_storage_and_player.md)) |
 | **Clocks & Timer 4** | PLL (`MPLLCON`, `CLKDIVN`) & PWM Timer 4 (`0x51000000`, `HZ=200`) | Shared 20-MHz peripheral clock unit, register-derived FCLK/HCLK/PCLK, 200-Hz IRQ 14, and 1-µs `TCNTO4` interpolation ([docs/110](docs/110_common_timing_model_and_calibration.md)) |
-| **Display (`s3c2410fb`)** | 2.7" TFT LCD (`0x4D000000`, 240×160 / 240×240) | DXGI VSync presenter, coherent frame latch, `GPH8 = 1` handheld 12-bpp LCD444 strap, and 16-bpp RGB565 decoding ([docs/32](docs/32_coherent_video_and_vsync.md), [docs/42](docs/42_wade_gph8_lcd_mode.md)) |
+| **Display (`s3c2410fb`)** | 2.7" 8-bit Color STN LCD (`0x4D000000`, 240×160) | DXGI VSync presenter, coherent frame latch, `GPH8 = 1` handheld 12-bpp LCD444 strap, and 16-bpp RGB565 decoding ([docs/32](docs/32_coherent_video_and_vsync.md), [docs/42](docs/42_wade_gph8_lcd_mode.md)) |
 | **Audio (DMA2 + IIS)** | S3C2410 IIS (`0x55000000`), DMA Ch. 2 (`0x4B000080`), CS43L43 DAC | Consumed-sample DMA2 capture, dynamic IIS sample-rate detection, and Win32 `waveOut` resampler ([docs/20](docs/20_pcm_capture_and_dma_sample_lifetime.md)) |
-| **I2C EEPROM & ADC** | 2-KB I2C EEPROM (`0x54000000`), Battery ADC (`0x58000000`) | Per-cartridge persistent 2-KB EEPROM (`sessions/nvram/`) and `checkbattery` ADC conversion ([docs/16](docs/16_i2c_eeprom_and_player_startup.md), [docs/91](docs/91_chefs_eeprom_health.md)) |
+| **I2C EEPROM & ADC** | 1-KB `24C08` I2C EEPROM (`0x54000000`), Battery ADC (`0x58000000`) | Per-cartridge persistent 1-KB `24C08` EEPROM (`sessions/nvram/`) and `checkbattery` ADC conversion ([docs/16](docs/16_i2c_eeprom_and_player_startup.md), [docs/122](docs/122_real_hardware_findings_and_accuracy.md)) |
 
 ---
 
@@ -193,7 +205,7 @@ bin/oceanblast <cartridge.bin> [--gui] [--sound] [--engine <jit|interpreter>] [-
 
 ## Documentation & Research Archive
 
-* **[Technical Documentation Index (`docs/README.md`)](docs/README.md):** Structured subsystem reference and indexed archive of all hardware reverse-engineering and validation reports (`docs/00`–`docs/120`).
+* **[Technical Documentation Index (`docs/README.md`)](docs/README.md):** Structured subsystem reference and indexed archive of all hardware reverse-engineering and validation reports (`docs/00`–`docs/122`).
 * **[Development Roadmap (`ROADMAP.md`)](ROADMAP.md):** Current J0–J6 and T0–T4 milestone status and validation rules.
 * **[Changelog (`CHANGELOG.md`)](CHANGELOG.md):** Release and milestone history.
 

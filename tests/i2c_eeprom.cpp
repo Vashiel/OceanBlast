@@ -1,4 +1,7 @@
 #include "memory/bus.h"
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 
 using namespace oceanblast;
@@ -11,22 +14,24 @@ int main() {
     };
     I2cEeprom chip;
     check("EEPROM rejects unrelated codec address", !chip.start(0x20));
-    check("EEPROM acknowledges final bank address", chip.start(0xae));
+    check("EEPROM rejects 24C16-only upper bank 0x57", !chip.start(0xae));
+    check("EEPROM rejects 24C16-only bank 0x54", !chip.start(0xa8));
+    check("EEPROM acknowledges final 24C08 bank address", chip.start(0xa6));
     chip.write(0xfe); chip.write(0x12); chip.write(0x34); chip.write(0x56); chip.stop();
-    chip.start(0xae); chip.write(0xfe); chip.start(0xaf);
+    chip.start(0xa6); chip.write(0xfe); chip.start(0xa7);
     check("EEPROM random read preserves upper bank and word address", chip.read() == 0x12);
     check("EEPROM sequential read advances address", chip.read() == 0x34);
-    check("EEPROM sequential read wraps entire chip", chip.read() == 0xff);
-    chip.stop(); chip.start(0xae); chip.write(0xf0); chip.start(0xaf);
+    check("EEPROM sequential read wraps entire 1 KB chip", chip.read() == 0xff);
+    chip.stop(); chip.start(0xa6); chip.write(0xf0); chip.start(0xa7);
     check("EEPROM page write wraps within sixteen-byte page", chip.read() == 0x56);
-    chip.stop(); chip.resetBus(); chip.start(0xae); chip.write(0xfe); chip.start(0xaf);
+    chip.stop(); chip.resetBus(); chip.start(0xa6); chip.write(0xfe); chip.start(0xa7);
     check("EEPROM bus reset preserves stored bytes", chip.read() == 0x12);
     chip.stop(); chip.start(0xa0); chip.write(0); chip.start(0xa1);
     check("EEPROM erased locations read FF", chip.read() == 0xff);
 
     const auto saved = chip.contents();
     I2cEeprom restored; restored.restore(saved);
-    restored.start(0xae); restored.write(0xfe); restored.start(0xaf);
+    restored.start(0xa6); restored.write(0xfe); restored.start(0xa7);
     check("EEPROM image restore preserves committed bytes", restored.read() == 0x12);
     restored.stop(); restored.start(0xa0); restored.write(0); restored.write(0x42);
     restored.start(0xa0); restored.write(0); restored.start(0xa1);
@@ -64,5 +69,30 @@ int main() {
     check("I2C STOP cancels the scheduled next byte", !(bus.read32(con) & 0x10));
     start(0x20); stop(); start(0xa0);
     check("I2C next ACK clears prior read-only NACK status", !(bus.read32(stat) & 1));
+
+    const auto tmpDir = std::filesystem::temp_directory_path();
+    const auto p1024 = tmpDir / "oceanblast-test-1024.nvram";
+    const auto p2048 = tmpDir / "oceanblast-test-2048.nvram";
+    const auto p512  = tmpDir / "oceanblast-test-512.nvram";
+    bus.setEepromByte(7, 0x5a);
+    check("Bus::saveEeprom writes exact 1024-byte 24C08 image",
+          bus.saveEeprom(p1024.string()) && std::filesystem::file_size(p1024) == 1024);
+    {
+        std::array<u8, 2048> legacy{}; legacy.fill(0xff); legacy[12] = 0x3c;
+        std::ofstream f(p2048, std::ios::binary);
+        f.write(reinterpret_cast<const char*>(legacy.data()), legacy.size());
+    }
+    {
+        std::array<u8, 512> bad{}; bad.fill(0);
+        std::ofstream f(p512, std::ios::binary);
+        f.write(reinterpret_cast<const char*>(bad.data()), bad.size());
+    }
+    Bus bus2; bus2.reset();
+    check("Bus::loadEeprom accepts 1024-byte image", bus2.loadEeprom(p1024.string()) && bus2.getEepromByte(7) == 0x5a);
+    check("Bus::loadEeprom accepts legacy 2048-byte image", bus2.loadEeprom(p2048.string()) && bus2.getEepromByte(12) == 0x3c);
+    check("Bus::loadEeprom rejects invalid 512-byte image", !bus2.loadEeprom(p512.string()));
+    std::filesystem::remove(p1024);
+    std::filesystem::remove(p2048);
+    std::filesystem::remove(p512);
     return failures ? 1 : 0;
 }

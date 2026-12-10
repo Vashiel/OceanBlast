@@ -4,6 +4,17 @@ This changelog records releases, architectural milestones, and empirical validat
 
 ---
 
+## v0.4.3 — 2026-12-10 — Real-Hardware Accuracy: 24C08 EEPROM, 16 MB SDRAM & Calibrated Timing
+
+* **`24C08` 1 KB Per-Cartridge I2C EEPROM (`src/memory/i2c_eeprom.h`, `src/memory/bus.cpp`, `src/core/cartridge_nvram.h`, `src/display/launcher.h`, `src/main.cpp`):**
+  * Replaced the 2 KB `24C16` (`0x50–0x57`) model with a **1 KB `24C08`** (`0x50–0x53`, 10-bit wrap `0x3ff`). Returning NACK on `0x54–0x57` (`0xae`) lets the guest Linux `eeprom_24cxx` driver auto-detect `24C08` (`0x53` / `0xa6`) and enables persistent cartridge saves (verified on *Wade Hixton's Counter Punch*).
+  * Legacy 2048-byte `.nvram` and `board.nvram` files are migrated seamlessly to 1024 bytes. Updated all 7 launcher UI languages and CLI help.
+* **16 MB Physical SDRAM (`src/memory/address_map.h`, `src/display/display_win32.cpp`, `src/display/display_sdl.cpp`, `src/memory/bus.cpp`):**
+  * Reduced `ADDR_SDRAM_SIZE` from 32 MB to the physical **16 MB** (`2× SAMSUNG K4S641632H-UC75`) matching `mem=16M` in the guest kernel, and updated the startup banner to `Samsung OCEAN-L-2D`.
+* **Real-Hardware Timing Calibration (`src/core/cartridge_settings.h`, [docs/122](docs/122_real_hardware_findings_and_accuracy.md)):**
+  * Compared real-hardware gameplay recordings against OceanBlast: *Wade Hixton's Counter Punch* is calibrated from ratio `6` to **`5`** (`14.0 s` vs. `14.2 s` for Round 1 `89 -> 80`, lowering host CPU demand from 120 to 100 MIPS), and *Superstar Chefs* is confirmed at ratio `3` (`4.0 s` enemy cycle).
+* **Validation & Packages:** Windows x64 (`19/19` portable + `13/13` JIT CTests), Windows x86 (`19/19` portable CTests), and Linux x64 (`13/13` JIT CTests) pass; Linux packages target GLIBC 2.41+ and SDL2.
+
 ## v0.4.2 — 2026-11-20 — IIS DMA Audio Fixes, Lower Audio Latency, Fewer JIT Interpreter Fallbacks & ARM920T Accuracy
 
 * **IIS DMA Audio (`src/memory/bus.cpp`, `src/memory/bus.h`):**

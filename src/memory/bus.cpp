@@ -37,8 +37,13 @@ bool Bus::saveMmioProfile(const std::string& path) const {
 
 bool Bus::loadEeprom(const std::string& path) {
     std::ifstream file(path, std::ios::binary | std::ios::ate);
-    std::array<u8, 2048> image;
-    if (!file || file.tellg() != std::streampos(image.size())) return false;
+    if (!file) return false;
+    const auto fileSize = file.tellg();
+    if (fileSize != std::streampos(I2cEeprom::kSize) &&
+        fileSize != std::streampos(I2cEeprom::kLegacySize)) {
+        return false;
+    }
+    std::array<u8, I2cEeprom::kSize> image;
     file.seekg(0);
     if (!file.read(reinterpret_cast<char*>(image.data()), image.size())) return false;
     eeprom.restore(image);
@@ -180,11 +185,11 @@ u8 Bus::read8PhysSlow(u32 addr) {
     if (addr < ADDR_STEPPINGSTONE_SIZE) {
         return steppingstone[addr];
     }
-    // 2. SDRAM Primary (0x30000000 - 0x31FFFFFF)
+    // 2. SDRAM Primary (0x30000000 - 0x30FFFFFF)
     if (addr >= ADDR_SDRAM_BASE && (addr - ADDR_SDRAM_BASE) < ADDR_SDRAM_SIZE) {
         return sdram[addr - ADDR_SDRAM_BASE];
     }
-    // Mirror of SDRAM (0x32000000 - 0x33FFFFFF)
+    // Mirror of SDRAM (0x32000000 - 0x32FFFFFF)
     if (addr >= 0x32000000 && (addr - 0x32000000) < ADDR_SDRAM_SIZE) {
         return sdram[addr - 0x32000000];
     }

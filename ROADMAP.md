@@ -1,6 +1,6 @@
 # Development Roadmap
 
-Updated: 2026-11-16. For the full technical documentation index and historical research reports, see [docs/README.md](docs/README.md) and [CHANGELOG.md](CHANGELOG.md).
+Updated: 2026-12-10. For the full technical documentation index and historical research reports, see [docs/README.md](docs/README.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -15,7 +15,7 @@ The [committed JIT architecture](docs/92_jit_architecture_decision.md) defines t
 | **J2** | Windows x86-64 code generation, shared entry ABI & intrusive cache | **Complete** | Single-pass `x86::Assembler`, shared `R12`/`R13` entry bridge, 4,096-bucket intrusive cache and 2-way window linking ([docs/107](docs/107_shared_native_windows.md), [docs/115](docs/115_shared_native_entry_and_dispatch.md)). |
 | **J3** | Memory, faults, per-page TLB generations & cache invalidation | **Complete** | Inline TLB reads, per-4 KB `pageMappingGeneration`, alias-write/DMA epoch invalidation and flat `O(1)` MMIO table ([docs/97](docs/97_checked_memory_and_player_integration.md), [docs/116](docs/116_page_tlb_generation_and_flat_mmio.md)). |
 | **J4** | Whole-machine JIT integration and instruction coverage | **Delivered (In Progress)** | ARM shifts, halfword/signed loads, register returns, `LDM`/`STM`, suffix loops and clocked-native timeline pass all 13 CTest suites and preserve canonical Chefs/Wade states ([docs/103](docs/103_native_coverage_and_sampled_compilation.md)–[docs/116](docs/116_page_tlb_generation_and_flat_mmio.md)). |
-| **T0–T4** | Common timing model and hardware calibration | **T0 & Initial T3 Complete** | Shared 20-MHz peripheral time unit, explicit model reporting and opt-in clocked-native execution (`--jit-clocked`) delivered ([docs/110](docs/110_common_timing_model_and_calibration.md), [docs/113](docs/113_clocked_native_timeline.md)); hardware video calibration remains open. |
+| **T0–T4** | Common timing model and hardware calibration | **T0 & Initial T2/T3 Complete** | Shared 20-MHz peripheral time unit, opt-in clocked-native execution (`--jit-clocked`), and initial Gate T2 real-hardware video comparison for *Wade Hixton* (`ratio = 5`) and *Superstar Chefs* (`ratio = 3`) ([docs/110](docs/110_common_timing_model_and_calibration.md), [docs/122](docs/122_real_hardware_findings_and_accuracy.md)). |
 | **J5** | Production Windows acceptance & weak-hardware verification | **In Progress** | AC and live gameplay sessions reach ~90% native coverage; battery-power startup audio reserve and low-end hardware measurements remain open gates ([docs/112](docs/112_chefs_battery_countercheck.md)). |
 | **J6** | Android ARM64 backend and device integration | **Planned** | Shared IR lowers to ARM64 with real-device pacing/audio/reserve verification. |
 
@@ -31,7 +31,7 @@ The [committed JIT architecture](docs/92_jit_architecture_decision.md) defines t
 | **Common timing model & clocked-native timeline** | **T0 & Initial T3 Complete** | [docs/110](docs/110_common_timing_model_and_calibration.md), [docs/113](docs/113_clocked_native_timeline.md): unified CPU/Timer/DMA time unit and opt-in cycle-accounted JIT (`--engine jit --timing auto --jit-clocked`) pass all 13 suites and short state comparisons. Original-hardware tempo calibration remains open. |
 | **Per-cartridge NVRAM & Superstar Chefs health fix** | **Complete** | [docs/91](docs/91_chefs_eeprom_health.md): content-keyed `sessions/nvram/` EEPROM files preserve legacy saves and repair invalid persisted difficulty 80 in Superstar Chefs. |
 | **Battery-power startup reserve & weak-hardware checks** | **Open** | [docs/112](docs/112_chefs_battery_countercheck.md), [docs/114](docs/114_chefs_battery_memory_review.md): AC gameplay runs cleanly, while throttled battery startup before the first title input and measurements on older low-end hardware remain open validation items. |
-| **Windows x86 (32-bit) speed** | **Open** | The interpreter-only build reaches about 96 MIPS on *Wade*; ratio 6 needs about 120. Candidates: a 32-bit JIT backend or further interpreter work. 64-bit Windows users should use the x64 package. |
+| **Windows x86 (32-bit) speed** | **Open** | The interpreter-only build reaches about 96 MIPS on *Wade*; ratio 5 needs about 100. Candidates: a 32-bit JIT backend or further interpreter work. 64-bit Windows users should use the x64 package. |
 
 ---
 

@@ -1,5 +1,6 @@
 #include <chrono>
 #include "display.h"
+#include "../memory/address_map.h"
 #include "framebuffer.h"
 
 #ifdef _WIN32
@@ -377,8 +378,8 @@ void Display::setTitle(const std::string& title) {
 void Display::updateFrame(const uint8_t* sdram, uint32_t fbPhysAddr, bool is16bpp, size_t stride, unsigned sourceHeight) {
     if (!m_open || !m_hwnd || !m_hdc || !sdram) return;
 
-    constexpr uint32_t SDRAM_BASE = 0x30000000;
-    constexpr uint32_t SDRAM_SIZE = 32 * 1024 * 1024;
+    constexpr uint32_t SDRAM_BASE = oceanblast::ADDR_SDRAM_BASE;
+    constexpr uint32_t SDRAM_SIZE = oceanblast::ADDR_SDRAM_SIZE;
 
     const size_t rowBytes = is16bpp ? 480 : 360;
     if (!stride) stride = rowBytes;

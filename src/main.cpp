@@ -47,7 +47,7 @@ struct HostCostTimer {
 void printBanner() {
     std::cout << "=================================================" << std::endl;
     std::cout << "  OceanBlast - Nikko digiBLAST Emulator (2005)   " << std::endl;
-    std::cout << "  Hardware: Samsung OCEAN-L-20 (S3C2410 ARM920T) " << std::endl;
+    std::cout << "  Hardware: Samsung OCEAN-L-2D (S3C2410 ARM920T) " << std::endl;
     std::cout << "=================================================" << std::endl;
 }
 
@@ -71,7 +71,7 @@ void printUsage(const char* progName) {
     std::cout << "  --host-cost-profile <start-step>  Write host_cost.csv from this instruction step\n";
     std::cout << "  --snapshot-interval <N> Save framebuffer/state every N instructions\n"
               << "  --exit-on-limit         Close GUI after the instruction budget is exhausted\n"
-              << "  --nvram <path>          Load/save a separate 2048-byte EEPROM image\n"
+              << "  --nvram <path>          Load/save a separate 1024-byte (24C08) EEPROM image\n"
               << "  --usb-storage <path>    Experimental writable USB disk image (existing file only)\n"
               << "  --cart-language <auto|ask|en|de|es|it|nl|fr|tr|keep> Cartridge/video language\n"
               << "  --pc-profile <N>        Sample execution pages every N instructions\n"
@@ -339,7 +339,7 @@ int main(int argc, char* argv[]) {
         std::error_code error;
         const bool existing = std::filesystem::exists(nvramPath, error);
         if (error || (existing && !bus.loadEeprom(nvramPath))) {
-            std::cerr << "[Error] NVRAM file must contain exactly 2048 bytes." << std::endl;
+            std::cerr << "[Error] NVRAM file must contain 1024 bytes (or a legacy 2048-byte image)." << std::endl;
             return 1;
         }
     }
@@ -766,7 +766,7 @@ int main(int argc, char* argv[]) {
 #endif
                 std::ostringstream title;
                 const char* engineLabel = useJit && (!autoTiming || clockedNative) ? "JIT" : "Interpreter";
-                title << "OceanBlast v0.4.2 (" << archLabel << " " << engineLabel << ") | Model speed "
+                title << "OceanBlast v0.4.3 (" << archLabel << " " << engineLabel << ") | Model speed "
                       << std::fixed << std::setprecision(0) << speed << "%";
                 if (sound && audio.isInitialized()) {
                     title << " | Audio " << std::setprecision(1) << (bus.getAudioSampleRate() / 1000.0) << " kHz";

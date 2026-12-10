@@ -10,7 +10,7 @@ For user instructions and cartridge compatibility, see the main [Project README]
 
 | Area | Current Implementation | Primary Reference Reports |
 | :--- | :--- | :--- |
-| **Hardware & Memory Map** | Samsung OCEAN-L-20 (S3C2410A, ARM920T), 4 KB Steppingstone SRAM, 32 MB SDRAM, NAND Flash (512+16 OOB & ECC), 2-KB I2C EEPROM | [00 Hardware Specs](00_hardware_specs.md), [01 Memory Map](01_memory_map.md), [39 Cartridge Hardware](39_photographed_cartridge_hardware.md) |
+| **Hardware & Memory Map** | Samsung OCEAN-L-2D (S3C2410A, ARM920T), 4 KB Steppingstone SRAM, 16 MB SDRAM, NAND Flash (512+16 OOB & ECC), 1-KB 24C08 I2C EEPROM | [00 Hardware Specs](00_hardware_specs.md), [01 Memory Map](01_memory_map.md), [39 Cartridge Hardware](39_photographed_cartridge_hardware.md), [122 Real-Hardware Findings](122_real_hardware_findings_and_accuracy.md) |
 | **x86-64 JIT Execution Engine** | Shared ARM/Thumb IR, single-pass AsmJit emitter, Windows x64 & Linux System-V entry bridge (`R12`/`R13`), 4,096-bucket intrusive code cache, 2-way guarded window links, inline TLB reads, per-4 KB TLB mapping generations | [92 JIT Architecture](92_jit_architecture_decision.md), [107 Shared Native Windows](107_shared_native_windows.md), [115 Shared Entry ABI & Dispatch](115_shared_native_entry_and_dispatch.md), [116 Per-Page TLB & Flat MMIO](116_page_tlb_generation_and_flat_mmio.md), [117 Linux x64 JIT & ARM64 SDL2](117_linux_x64_jit_and_arm64_sdl2.md) |
 | **ARM920T Interpreter, FPA11 & MMU** | Reference/fallback interpreter (also ARM64 Linux primary engine), direct FPA11 (`cp1`/`cp2`) hardware float execution, compact 8-byte 2,048-entry TLB, $O(1)$ MVA invalidation, flat `O(1)` S3C2410 MMIO register table | [44 FPA11 & Chefs Analysis](44_superstar_chefs_analysis_and_fix.md), [45 Presets, GPIO & TLB](45_cartridge_presets_gpio_keys_and_tlb_invalidation.md), [82 Compact TLB](82_compact_tlb_entries.md), [116 Flat MMIO](116_page_tlb_generation_and_flat_mmio.md), [117 Linux/ARM64 Build](117_linux_x64_jit_and_arm64_sdl2.md) |
 | **Timing, Clocks & Audio** | Shared 20-MHz peripheral time unit, PLL-derived FCLK/HCLK/PCLK, 200-Hz Timer 4 (`TCNTO4` interpolation), consumed-sample DMA2 IIS capture, clocked-native opt-in (`--jit-clocked`) | [20 PCM Capture & DMA2](20_pcm_capture_and_dma_sample_lifetime.md), [23 Register Clocks & IIS](23_register_clocks_and_iis_pause.md), [110 Common Timing Model](110_common_timing_model_and_calibration.md), [113 Clocked Native Timeline](113_clocked_native_timeline.md), [118 Host Pacing & Audio Delivery](118_runtime_pacing_and_audio_delivery.md) |
@@ -19,12 +19,14 @@ For user instructions and cartridge compatibility, see the main [Project README]
 
 ---
 
-## 2. Historical Research & Validation Archive (`00`–`118`)
+## 2. Historical Research & Validation Archive (`00`–`122`)
 
 All step-by-step reverse-engineering notes, profiling sessions, and candidate experiments (including rejected hypotheses) are preserved below for reproducibility. Machine-readable benchmark manifests and CSV traces reside in [`validation/`](validation/).
 
 <details>
-<summary><strong>Phase 4 — Native x86-64 JIT Engine, Linux/ARM64 Port & Common Timing Model (Reports 92–120)</strong></summary>
+<summary><strong>Phase 4 — Native x86-64 JIT Engine, Linux/ARM64 Port & Real-Hardware Calibration (Reports 92–122)</strong></summary>
+
+* [122 — Real-hardware findings, 24C08 EEPROM, 16 MB SDRAM and timing calibration](122_real_hardware_findings_and_accuracy.md)
 
 * [120 — Alignment checking, CP15 privilege and the cache type register](120_alignment_and_cp15_privilege.md)
 

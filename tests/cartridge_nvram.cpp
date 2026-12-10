@@ -22,14 +22,19 @@ int main(int argc,char**argv) {
     assert(prepareCartridgeNvram(root,first)==a);
     {std::ifstream f(a,std::ios::binary);assert(f.get()==42);}
     {std::ifstream f(c,std::ios::binary);assert(f.get()==0x53);}
+    assert(std::filesystem::file_size(a)==1024&&std::filesystem::file_size(c)==1024);
     {std::ifstream f(root/"board.nvram",std::ios::binary);std::array<uint8_t,2048> read{};f.read(reinterpret_cast<char*>(read.data()),read.size());assert(read==legacy);}
-    auto repaired=legacy;migrateCartridgeSettings(repaired,17301504,0x93209877u);
-    assert(repaired[4]==1);repaired[4]=legacy[4];assert(repaired==legacy);
+    // Existing 2048-byte per-cartridge NVRAM is upgraded in-place to 1024 bytes.
+    {std::ofstream f(c,std::ios::binary|std::ios::trunc);f.write(reinterpret_cast<const char*>(legacy.data()),legacy.size());}
+    assert(prepareCartridgeNvram(root,other)==c&&std::filesystem::file_size(c)==1024);
+    std::array<uint8_t,1024> shortImg{};shortImg.fill(0x53);shortImg[4]=80;
+    auto repaired=shortImg;migrateCartridgeSettings(repaired,17301504,0x93209877u);
+    assert(repaired[4]==1);repaired[4]=shortImg[4];assert(repaired==shortImg);
     for(uint8_t difficulty=0;difficulty<=2;++difficulty) {
-        repaired=legacy;repaired[4]=difficulty;const auto before=repaired;
+        repaired=shortImg;repaired[4]=difficulty;const auto before=repaired;
         migrateCartridgeSettings(repaired,17301504,0x93209877u);assert(repaired==before);
     }
-    repaired=legacy;migrateCartridgeSettings(repaired,17301504,0xeba2a2c3u);assert(repaired==legacy);
+    repaired=shortImg;migrateCartridgeSettings(repaired,17301504,0xeba2a2c3u);assert(repaired==shortImg);
     {std::ofstream f(c,std::ios::binary|std::ios::trunc);f.put(0);}
     bool failed=false;try{prepareCartridgeNvram(root,other);}catch(const std::runtime_error&){failed=true;}assert(failed);
     for(const auto& path:{first,renamed,other,root/"board.nvram",a,c})std::filesystem::remove(path);

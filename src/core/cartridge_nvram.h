@@ -8,7 +8,10 @@
 #include <stdexcept>
 
 namespace oceanblast {
-inline void migrateCartridgeSettings(std::array<uint8_t,2048>& image,uint64_t size,uint32_t crc) {
+inline constexpr size_t kCartridgeNvramSize = 1024;
+inline constexpr size_t kLegacyCartridgeNvramSize = 2048;
+
+inline void migrateCartridgeSettings(std::array<uint8_t, kCartridgeNvramSize>& image, uint64_t size, uint32_t crc) {
     // An unsupported difficulty leaves Chefs' player health uninitialized.
     if (size==17301504 && crc==0x93209877u && image[4]>2) image[4]=1;
 }
@@ -42,14 +45,33 @@ inline std::filesystem::path prepareCartridgeNvram(const std::filesystem::path& 
     const auto destination=directory/key.str();
     std::filesystem::create_directories(directory);
     if (std::filesystem::exists(destination)) {
-        if (std::filesystem::file_size(destination)!=2048)
+        const auto existingSize=std::filesystem::file_size(destination);
+        if (existingSize==kCartridgeNvramSize) return destination;
+        if (existingSize!=kLegacyCartridgeNvramSize)
             throw std::runtime_error("The cartridge save has an invalid size.");
+        std::array<uint8_t,kCartridgeNvramSize> image;image.fill(0xff);
+        {
+            std::ifstream source(destination,std::ios::binary);
+            if (!source.read(reinterpret_cast<char*>(image.data()),image.size()))
+                throw std::runtime_error("Cannot read the cartridge save.");
+        }
+        migrateCartridgeSettings(image,size,crc);
+        auto temporary=destination;temporary+=".tmp";
+        {
+            std::ofstream output(temporary,std::ios::binary|std::ios::trunc);
+            if (!output.write(reinterpret_cast<const char*>(image.data()),image.size()))
+                throw std::runtime_error("Cannot write the cartridge save.");
+            output.close();
+            if (!output) throw std::runtime_error("Cannot finish writing the cartridge save.");
+        }
+        std::filesystem::rename(temporary,destination);
         return destination;
     }
-    std::array<uint8_t,2048> image;image.fill(0xff);
+    std::array<uint8_t,kCartridgeNvramSize> image;image.fill(0xff);
     const auto legacy=folder/"board.nvram";
     if (std::filesystem::exists(legacy)) {
-        if (std::filesystem::file_size(legacy)!=image.size())
+        const auto legacySize=std::filesystem::file_size(legacy);
+        if (legacySize!=kCartridgeNvramSize && legacySize!=kLegacyCartridgeNvramSize)
             throw std::runtime_error("The previous device save has an invalid size.");
         std::ifstream source(legacy,std::ios::binary);
         if (!source.read(reinterpret_cast<char*>(image.data()),image.size()))

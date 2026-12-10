@@ -69,9 +69,10 @@ int main() {
       b.readInstruction(0x30000000,false,fault);
       bool correct=b.readInstruction(0,false,fault)==0xe3a00001;
       correct=correct&&b.readInstruction(0x30000001,false,fault)==b.read32Phys(0x30000001);
-      b.write32(0x31fffffc,0xaabbccdd);
-      correct=correct&&b.readInstruction(0x31fffffc,false,fault)==0xaabbccdd&&
-              b.readInstruction(0x31fffffe,true,fault)==0xaabb;
+      const u32 ramEnd = ADDR_SDRAM_BASE + ADDR_SDRAM_SIZE - 4;
+      b.write32(ramEnd,0xaabbccdd);
+      correct=correct&&b.readInstruction(ramEnd,false,fault)==0xaabbccdd&&
+              b.readInstruction(ramEnd+2,true,fault)==0xaabb;
       b.reset();
       correct=correct&&b.readInstruction(0x30000000,false,fault)==0;
       check("Instruction fetch preserves SRAM unaligned RAM end and reset behavior",correct);

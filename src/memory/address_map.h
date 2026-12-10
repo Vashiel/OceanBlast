@@ -8,7 +8,7 @@ constexpr u32 ADDR_STEPPINGSTONE_BASE = 0x00000000;
 constexpr u32 ADDR_STEPPINGSTONE_SIZE = 4096; // 4 KB internal boot SRAM
 
 constexpr u32 ADDR_SDRAM_BASE         = 0x30000000;
-constexpr u32 ADDR_SDRAM_SIZE         = 32 * 1024 * 1024; // 32 MB SDRAM
+constexpr u32 ADDR_SDRAM_SIZE         = 16 * 1024 * 1024; // 16 MB SDRAM (2x K4S641632H-UC75)
 
 // S3C2410 MMIO Peripheral Bases
 constexpr u32 ADDR_MEMCON_BASE        = 0x48000000;
