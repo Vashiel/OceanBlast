@@ -10,7 +10,7 @@ This document records the input-pin model in `src/memory/bus.cpp`, the measured 
 
 Seeding `mmioRegs[0x56000074] = 0x100` only inside `Bus::reset()` has no effect because the guest kernel writes `0x00000010` to `GPHDAT` five times during early boot (before `s3c2410fb_probe` runs), overwriting the stored latch. On S3C2410 hardware, reading `GPHDAT` for a pin configured as an input in `GPHCON` returns the external pin level rather than the output latch.
 
-`Bus::readMmio` (`case 0x56000074`) now checks `GPHCON` (`0x56000070`) bits `[17:16]`: when `GPH8` is configured as an input (`00`), bit 8 (`0x100`) reads high by default (modeling the internal pull-up with no TV-Out cable attached). Setting `OCEANBLAST_GPH8=0` in the environment restores the low (`use_tvout = 1`) level for diagnostic comparison.
+`Bus::readMmio` (`case 0x56000074`) now checks `GPHCON` (`0x56000070`) bits `[17:16]`: when `GPH8` is configured as an input (`00`), bit 8 (`0x100`) reads high by default (modeling the internal pull-up with no TV-Out cable attached). **Settings → Video → TV mode** or `--tv-out` connects the TV adapter and pulls the pin low (`use_tvout = 1`). The guest kernel samples it only while it boots.
 
 ## Driver Reply and SDL `FB_LCD444Update` Activation
 
@@ -97,6 +97,8 @@ Running `tools/attribute_guest_functions.py` over the active fight interval (`27
 In the 12-bpp LCD path, `BlitNtoN` drops from `51.33%` (`813,957` samples) to **zero**, confirming that `BlitNtoN` was invoked exclusively for the `RGB444 -> RGB565` shadow-surface conversion during `SDL_UpdateRect`. All GBA background and sprite blits inside `Wade` carry a source color key (`0x0f0f`) and therefore use `BlitNtoNKey`.
 
 ## 14-Cartridge Comparison (`GPH8 = 0` vs. `GPH8 = 1`)
+
+> **Correction (2026-12-13):** The `GPH8 = 0` column is wrong for the seven cartridges marked "Unchanged". `OCEANBLAST_GPH8=0` did not clear bit 8 when the kernel had written a 1 to it in `GPHDAT` before, so these kernels still saw the LCD level. The display driver code is the same in the *Rayman 3* and *Wade* kernels. With the pin model fixed and `--tv-out`, all 27 tested cartridges switch to 16-bpp RGB565 (`LCDCON1 = 0x579`, or `0x879` for 240-line video). The environment variable has been replaced by `--tv-out`.
 
 The [14-cartridge audit](validation/2026-10-10_gph8_cartridge_audit.csv) runs all 11 commercial game cartridges and all 3 combined video+game cartridges for `1,500,000,000` instructions under both `GPH8 = 0` (`OCEANBLAST_GPH8=0`) and `GPH8 = 1` (default):
 

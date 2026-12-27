@@ -41,6 +41,12 @@ public:
         return active->run(timeline,budget,stopTicks);
     }
     void step() { active->step(timeline); }
+    size_t phase() const { return timeline.phase; }
+    // Architectural state and memory were replaced; host time continues.
+    void resumeRestoredState(size_t phase) {
+        timeline.phase=phase<timeline.ratio?phase:0;
+        active->enter(timeline.registerClocks);
+    }
     uint64_t advanceIdle(uint64_t stopTicks) {
         const auto& state=active->state();
         if (!timeline.registerClocks || state.halted || !state.waitingForInterrupt ||

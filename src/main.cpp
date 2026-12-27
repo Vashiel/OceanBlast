@@ -8,9 +8,17 @@
 #include <chrono>
 #include <sstream>
 #include <map>
+#include <array>
+#include <ctime>
+#include <optional>
 #include "core/types.h"
 #include "core/input_script.h"
 #include "core/cartridge_settings.h"
+#include "core/cartridge_nvram.h"
+#include "core/png_writer.h"
+#include "core/save_state.h"
+#include "core/utf8_path.h"
+#include "core/version.h"
 #include "core/cartridge_language.h"
 #include "core/emulation_clock.h"
 #include "core/timing_model.h"
@@ -47,12 +55,13 @@ struct HostCostTimer {
 void printBanner() {
     std::cout << "=================================================" << std::endl;
     std::cout << "  OceanBlast - Nikko digiBLAST Emulator (2005)   " << std::endl;
-    std::cout << "  Hardware: Samsung OCEAN-L-2D (S3C2410 ARM920T) " << std::endl;
+    std::cout << "  Hardware: Samsung OCEAN-L-20 (S3C2410 ARM920T) " << std::endl;
     std::cout << "=================================================" << std::endl;
 }
 
 void printUsage(const char* progName) {
-    std::cout << "Usage: " << progName << " <cartridge.bin> [--steps <N>] [--gui] [--scale <2|3|4>] [--sound] [--trace]" << std::endl;
+    std::cout << "Usage: " << progName << " <cartridge.bin> [--gui] [--sound] [--scale <2|3|4>] [--steps <N>] [--trace]" << std::endl;
+    std::cout << "  Keys in the window: F2 save state, F3 load state, hold Tab for fast forward, F5 pause, F7 screenshot, F11 fullscreen\n";
     std::cout << "  --clock-mips <N>  GUI step-rate limit (default 20 times CPU ratio; 0 disables pacing)\n"
               << "  --engine <interpreter|jit> CPU backend (JIT developer build only)\n"
               << "  --title-blit <auto|off> Legacy title shortcut (disabled for JIT)\n"
@@ -72,12 +81,18 @@ void printUsage(const char* progName) {
     std::cout << "  --snapshot-interval <N> Save framebuffer/state every N instructions\n"
               << "  --exit-on-limit         Close GUI after the instruction budget is exhausted\n"
               << "  --nvram <path>          Load/save a separate 1024-byte (24C08) EEPROM image\n"
+#ifndef _WIN32
+              << "  --no-nvram              Do not keep saves (default with --gui: ~/.local/share/oceanblast)\n"
+#endif
+              << "  --load-state <path>     Continue from a saved state\n"
+              << "  --save-state <path>     Save the state on exit\n"
               << "  --usb-storage <path>    Experimental writable USB disk image (existing file only)\n"
               << "  --cart-language <auto|ask|en|de|es|it|nl|fr|tr|keep> Cartridge/video language\n"
               << "  --pc-profile <N>        Sample execution pages every N instructions\n"
               << "  --i2c-log               Trace I2C register writes and byte completions\n"
               << "  --mmio-profile          Count guest MMIO accesses (excludes host inspection)\n"
               << "  --display-format <auto|lcd|rgb444|rgb565> Display decoder (default auto)\n"
+              << "  --tv-out                Boot with the TV adapter connected (RGB565 TV mode)\n"
               << "  --frame-sync <auto|raw> Complete video write sweeps (default auto)\n"
               << "  --record-frames <path> Record decoded LCD frames as 240x160 RGB24 at 30 fps\n"
               << "  --window-mode <skin|plain> Window appearance (default plain); F11 toggles fullscreen\n"
@@ -90,8 +105,31 @@ void printUsage(const char* progName) {
 }
 
 
+// Saves, states and screenshots. The Windows launcher starts games in its "sessions" folder.
+static std::filesystem::path dataFolder() {
+#ifndef _WIN32
+    if (const char* data = std::getenv("XDG_DATA_HOME"); data && *data) return std::filesystem::path(data) / "oceanblast";
+    if (const char* home = std::getenv("HOME"); home && *home) return std::filesystem::path(home) / ".local/share/oceanblast";
+#endif
+    return std::filesystem::current_path();
+}
+
 int main(int argc, char* argv[]) {
 #ifdef _WIN32
+    // The narrow arguments cannot hold file names outside the system code page.
+    std::vector<std::string> arguments;
+    std::vector<char*> argumentPointers;
+    int wideCount = 0;
+    if (LPWSTR* wide = CommandLineToArgvW(GetCommandLineW(), &wideCount)) {
+        for (int i = 0; i < wideCount; ++i) {
+            std::string text(static_cast<size_t>(WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, nullptr, 0, nullptr, nullptr)), '\0');
+            WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, text.data(), static_cast<int>(text.size()), nullptr, nullptr);
+            arguments.push_back(text.c_str());
+        }
+        LocalFree(wide);
+        for (auto& text : arguments) argumentPointers.push_back(text.data());
+        argc = wideCount; argv = argumentPointers.data();
+    }
     if (argc < 2) {
         FreeConsole();
         return oceanblast::launcher::run();
@@ -129,8 +167,11 @@ int main(int argc, char* argv[]) {
     bool debug = false;
     bool faultLog = false;
     bool i2cLog = false;
+    bool tvOut = false;
     bool mmioProfile = false;
     std::string nvramPath, usbStoragePath;
+    std::string loadStatePath, saveStatePath;
+    [[maybe_unused]] bool keepSaves = true;
     std::string cartLanguageMode;
     bool simpleAluExecution = true;
     bool fpa11Execution = true;
@@ -209,12 +250,20 @@ int main(int argc, char* argv[]) {
             displayStride = std::stoull(argv[++i]);
         } else if (arg == "--pc-profile" && i + 1 < argc) {
             pcProfileInterval = std::stoull(argv[++i]);
+        } else if (arg == "--tv-out") {
+            tvOut = true;
         } else if (arg == "--i2c-log") {
             i2cLog = true;
         } else if (arg == "--mmio-profile") {
             mmioProfile = true;
         } else if (arg == "--nvram" && i + 1 < argc) {
             nvramPath = argv[++i];
+        } else if (arg == "--no-nvram") {
+            keepSaves = false;
+        } else if (arg == "--load-state" && i + 1 < argc) {
+            loadStatePath = argv[++i];
+        } else if (arg == "--save-state" && i + 1 < argc) {
+            saveStatePath = argv[++i];
         } else if (arg == "--usb-storage" && i + 1 < argc) {
             usbStoragePath = argv[++i];
         } else if (arg == "--cart-language" && i + 1 < argc) {
@@ -335,39 +384,25 @@ int main(int argc, char* argv[]) {
 
     oceanblast::Machine machine;
     auto& bus = machine.bus();
+#ifndef _WIN32
+    // The Windows launcher passes the save file; without it, saves are switched off there.
+    if (gui && keepSaves && nvramPath.empty()) {
+        try { nvramPath = prepareCartridgeNvram(dataFolder(), cartPath).string(); }
+        catch (const std::exception& error) { std::cerr << "[Warning] Saves are not kept: " << error.what() << '\n'; }
+        if (!nvramPath.empty()) std::cout << "[Save] " << nvramPath << '\n';
+    }
+#endif
     if (!nvramPath.empty()) {
         std::error_code error;
-        const bool existing = std::filesystem::exists(nvramPath, error);
+        const bool existing = std::filesystem::exists(utf8Path(nvramPath), error);
         if (error || (existing && !bus.loadEeprom(nvramPath))) {
             std::cerr << "[Error] NVRAM file must contain 1024 bytes (or a legacy 2048-byte image)." << std::endl;
             return 1;
         }
     }
-    {
-        unsigned uiLang = 0;
-#ifdef _WIN32
-        if (gui || !cartLanguageMode.empty()) {
-            win::FrontendSettings userSettings;
-            userSettings.load();
-            uiLang = userSettings.language;
-            if (cartLanguageMode.empty() && gui) {
-                static constexpr const char* kModes[10] = {
-                    "auto", "ask", "en", "de", "es", "it", "nl", "fr", "tr", "keep"
-                };
-                cartLanguageMode = kModes[userSettings.cartLanguage < 10 ? userSettings.cartLanguage : 0];
-            }
-        }
-#endif
-        if (!cartLanguageMode.empty()) {
-            const int langByte = resolveCartridgeLanguageByte(cartLanguageMode, uiLang, cartPath);
-            if (langByte >= 0) {
-                bus.setEepromByte(0, static_cast<u8>(langByte));
-            }
-        }
-    }
     std::vector<InputEvent> inputEvents;
     if (!inputScriptPath.empty()) {
-        std::ifstream input(inputScriptPath);
+        std::ifstream input(utf8Path(inputScriptPath));
         std::string error;
         if (!input || !readInputScript(input, inputEvents, error)) {
             std::cerr << "[Error] Input script: " << (error.empty() ? "cannot open file" : error) << std::endl;
@@ -385,7 +420,7 @@ int main(int argc, char* argv[]) {
 
     if (!usbStoragePath.empty()) {
         std::error_code error;
-        if (!std::filesystem::is_regular_file(usbStoragePath, error) || error || !bus.attachUsbStorage(usbStoragePath)) {
+        if (!std::filesystem::is_regular_file(utf8Path(usbStoragePath), error) || error || !bus.attachUsbStorage(usbStoragePath)) {
             std::cerr << "[Error] USB storage requires an existing writable sector-aligned image file.\n";
             return 1;
         }
@@ -397,21 +432,47 @@ int main(int argc, char* argv[]) {
     oceanblast::CartParser::printInfo(cartInfo);
     const auto& cartridge = bus.getCartNand();
     const uint32_t cartridgeCrc = cartridgeCrc32(cartridge.data(), cartridge.size());
+    const auto* cartridgeIdentity = identifyCartridge(cartridge.size(), cartridgeCrc);
+    if (cartridgeIdentity && cartridgeIdentity->crc == 0x40a18574u) initializeCuccioliSave(bus);
+    if (cartridgeIdentity && std::strstr(cartridgeIdentity->name, "5 Atari Games")) initializeAtariSave(bus);
+    {
+        unsigned uiLang = 0;
+#ifdef _WIN32
+        if (gui || !cartLanguageMode.empty()) {
+            win::FrontendSettings userSettings;
+            userSettings.load();
+            uiLang = userSettings.language;
+            if (cartLanguageMode.empty() && gui) {
+                static constexpr const char* kModes[10] = {
+                    "auto", "ask", "en", "de", "es", "it", "nl", "fr", "tr", "keep"
+                };
+                cartLanguageMode = kModes[userSettings.cartLanguage < 10 ? userSettings.cartLanguage : 0];
+            }
+        }
+#endif
+        if (!cartLanguageMode.empty() && (!cartridgeIdentity || cartridgeIdentity->languageByte)) {
+            const int langByte = resolveCartridgeLanguageByte(cartLanguageMode, uiLang, cartPath);
+            if (langByte >= 0) {
+                bus.setEepromByte(0, static_cast<u8>(langByte));
+            }
+        }
+    }
     const auto cartridgeSettings = resolveCartridgeSettings(cartridge.size(), cartridgeCrc,
         automaticPreset, explicitRatio, cpuStepsPerTick, autoTiming);
     cpuStepsPerTick = cartridgeSettings.cpuStepsPerTick;
     if (!explicitClock) clockMips = legacyDefaultInstructionCapMips(cpuStepsPerTick);
     const auto activeTimingModel=timingModel(autoTiming);
     const char* effectiveBackend=effectiveExecutionBackend(useJit,activeTimingModel,clockedNative);
-    if (const auto* identity = identifyCartridge(cartridge.size(), cartridgeCrc))
-        bus.setWadeTitleBlit(identity->crc == 0xeba2a2c3u);
+    if (cartridgeIdentity) bus.setWadeTitleBlit(cartridgeIdentity->crc == 0xeba2a2c3u);
     if (useJit || disableTitleBlit) bus.setWadeTitleBlit(false);
     std::cout << "[Preset] " << cartridgeSettings.name << "; CPU ratio: " << cpuStepsPerTick
               << "; selection: " << (automaticPreset ? "automatic" : "disabled") << '\n';
-    const DisplayProfile displayProfile = identifyDisplayProfile(cartridge.size(), cartridgeCrc);
+    const DisplayProfile displayProfile = cartridgeIdentity
+        ? identifyDisplayProfile(cartridgeIdentity->size, cartridgeIdentity->crc) : DisplayProfile::Registers;
     std::cout << "[Display] Cartridge CRC32: " << std::hex << cartridgeCrc << std::dec
               << "; selection: " << (automaticDisplay ? "automatic" : "explicit")
-              << "; profile: " << (displayProfile == DisplayProfile::CrazyJack ? "Crazy Jack" : "LCD registers") << '\n';
+              << "; profile: " << (displayProfile == DisplayProfile::CrazyJack ? "Crazy Jack" : "LCD registers")
+              << (tvOut ? "; TV adapter connected" : "") << '\n';
 
     // Initialize ARM920T CPU
     auto& cpu = machine.cpu();
@@ -422,6 +483,7 @@ int main(int argc, char* argv[]) {
     cpu.setDebugLogging(debug || trace);
     cpu.setFaultLogging(faultLog);
     bus.setI2cLogging(i2cLog);
+    bus.setTvAdapter(tvOut);
     bus.setMmioProfiling(mmioProfile);
 #ifdef OCEANBLAST_WITH_JIT
     std::unique_ptr<X64ExecutionEngine> nativeEngine;
@@ -456,7 +518,6 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    const auto* cartridgeIdentity = identifyCartridge(bus.getCartNand().size(), cartridgeCrc);
     const bool identifiedVideo = cartridgeIdentity && cartridgeIdentity->video;
     bus.enableHostFrameCapture(gui && coherentFrames && !displayStride && displayFormat == 0, identifiedVideo);
     if (gui && coherentFrames && identifiedVideo && !displayStride && displayFormat == 0)
@@ -469,6 +530,7 @@ int main(int argc, char* argv[]) {
         if (audio.init(audioRate, 2)) {
             audio.setVolume(display.configuredAudioVolume());
             bus.setAudioCallback([&](const int16_t* s, size_t n) {
+                if (display.fastForward) return;
                 audio.setVolume(display.configuredAudioVolume());
                 u32 currentRate = bus.getAudioSampleRate();
                 audio.writeSamples(s, n, currentRate);
@@ -477,10 +539,27 @@ int main(int argc, char* argv[]) {
     }
 
     std::ofstream recordedFrames;
-    std::vector<uint8_t> recordedRgb(static_cast<size_t>(LCD_WIDTH) * LCD_HEIGHT * 3);
+    std::vector<uint8_t> lcdRgb(static_cast<size_t>(LCD_WIDTH) * LCD_HEIGHT * 3);
+    // The picture as the 240x160 LCD shows it.
+    auto readLcdPicture = [&]() {
+        const auto& pixels = display.framePixels();
+        const unsigned sourceHeight = display.frameSourceHeight();
+        if (!sourceHeight || pixels.size() < static_cast<size_t>(LCD_WIDTH) * sourceHeight) return false;
+        for (int y = 0; y < LCD_HEIGHT; ++y) {
+            const size_t sourceY = static_cast<size_t>(y) * sourceHeight / LCD_HEIGHT;
+            for (int x = 0; x < LCD_WIDTH; ++x) {
+                const uint32_t pixel = pixels[sourceY * LCD_WIDTH + x];
+                const size_t output = (static_cast<size_t>(y) * LCD_WIDTH + x) * 3;
+                lcdRgb[output] = static_cast<uint8_t>(pixel >> 16);
+                lcdRgb[output + 1] = static_cast<uint8_t>(pixel >> 8);
+                lcdRgb[output + 2] = static_cast<uint8_t>(pixel);
+            }
+        }
+        return true;
+    };
     uint64_t recordedFrameCount = 0;
     if (!recordFramesPath.empty()) {
-        recordedFrames.open(recordFramesPath, std::ios::binary);
+        recordedFrames.open(utf8Path(recordFramesPath), std::ios::binary);
         if (!recordedFrames) {
             std::cerr << "[Error] Cannot open LCD frame recording: " << recordFramesPath << '\n';
             return 1;
@@ -516,7 +595,8 @@ int main(int argc, char* argv[]) {
     if (autoTiming) std::cout << "[Timing] Instruction-ratio and MIPS pacing disabled; using modeled CPU time.\n";
     else std::cout << "[Timing] CPU steps per peripheral tick: " << cpuStepsPerTick
                    << "; GUI instruction-rate limit: " << clockMips << " MIPS\n";
-    bool enteredSdram = false;
+    FrontendState frontend;
+    bool& enteredSdram = frontend.enteredSdram;
 
     auto getActiveFbPhys = [&]() -> u32 {
         u32 lcdsaddr1 = bus.getMmio(0x4D000014);
@@ -529,7 +609,7 @@ int main(int argc, char* argv[]) {
         return 0x30300000;
     };
 
-    CrazyJackDisplayTransition displayTransition;
+    CrazyJackDisplayTransition& displayTransition = frontend.displayTransition;
     auto displayLayout = [&]() {
         return resolveFramebufferLayout(displayProfile, automaticDisplay, getActiveFbPhys(),
             bus.getMmio(0x4D000000), bus.isLcd16Bpp(), bus.getFramebufferStride(), displayFormat, displayStride, displayTransition.active());
@@ -625,6 +705,57 @@ int main(int argc, char* argv[]) {
               << "\nhost_discarded_lag_ms=" << paceSchedule.discardedLagMilliseconds() << '\n';
     };
 
+    // The save file follows the EEPROM while the game runs: a crash or a killed process loses nothing.
+    std::optional<std::array<u8, I2cEeprom::kSize>> storedEeprom;
+    auto storeEeprom = [&]() {
+        if (nvramPath.empty() || storedEeprom == bus.getEeprom()) return true;
+        if (!bus.saveEeprom(nvramPath)) return false;
+        storedEeprom = bus.getEeprom();
+        return true;
+    };
+    std::filesystem::path statePath;
+    if (!nvramPath.empty()) statePath = utf8Path(nvramPath).replace_extension(".state");
+    else {
+        std::ostringstream name;
+        name << std::hex << cartridge.size() << '-' << std::setw(8) << std::setfill('0') << cartridgeCrc << ".state";
+        statePath = dataFolder() / "nvram" / name.str();
+    }
+    auto saveState = [&](const std::filesystem::path& path) {
+        std::string error;
+        if (bus.hasUsbStorage()) error = "not available for the MP3 player";
+        const bool saved = error.empty() && saveMachineState(path, machine, frontend, cartridge.size(), cartridgeCrc, error);
+        std::cout << "[State] " << (saved ? "Saved." : "Not saved: " + error) << std::endl;
+        return saved;
+    };
+    auto loadState = [&](const std::filesystem::path& path) {
+        std::string error;
+        const auto previousEeprom = bus.getEeprom();
+        if (bus.hasUsbStorage()) error = "not available for the MP3 player";
+        const bool loaded = error.empty() && loadMachineState(path, machine, frontend, cartridge.size(), cartridgeCrc, error);
+        std::cout << "[State] " << (loaded ? "Loaded." : "Not loaded: " + error) << std::endl;
+        // A state brings its own EEPROM. Keep the replaced save next to the save file.
+        if (loaded && !nvramPath.empty() && previousEeprom != bus.getEeprom()) {
+            std::ofstream backup(utf8Path(nvramPath + ".before-state"), std::ios::binary);
+            backup.write(reinterpret_cast<const char*>(previousEeprom.data()), previousEeprom.size());
+        }
+        return loaded;
+    };
+    auto saveScreenshot = [&]() {
+        if (!readLcdPicture()) return false;
+        std::error_code error;
+        const auto directory = dataFolder() / "screenshots";
+        std::filesystem::create_directories(directory, error);
+        const auto now = std::time(nullptr);
+        char stamp[32];
+        std::strftime(stamp, sizeof stamp, "_%Y%m%d_%H%M%S", std::localtime(&now));
+        auto base = directory / utf8Path(cartPath).stem();
+        base += stamp;
+        auto path = base; path += ".png";
+        for (int copy = 2; std::filesystem::exists(path, error); ++copy) { path = base; path += "_" + std::to_string(copy) + ".png"; }
+        return writePng(path, lcdRgb, LCD_WIDTH, LCD_HEIGHT);
+    };
+    if (!loadStatePath.empty() && !loadState(utf8Path(loadStatePath))) return 1;
+
     std::cout << "\n[OceanBlast] Starting ARM920T Steppingstone execution from 0x00000000..." << std::endl;
 
     using Clock = HostPacer::Clock;
@@ -710,7 +841,7 @@ int main(int argc, char* argv[]) {
                     const uint32_t* words = reinterpret_cast<const uint32_t*>(source);
                     for (size_t i = 0; i < fbSize / 4; ++i) hash = (hash ^ words[i]) * 16777619u;
                     const size_t stride = displayRowStride();
-                    const bool redraw = !haveHash || hash != previousHash || fb != previousFb ||
+                    const bool redraw = display.messageNeedsRedraw() || !haveHash || hash != previousHash || fb != previousFb ||
                                         stride != previousStride || bus.getFramebufferHeight() != previousHeight || is16bpp != previousIs16bpp ||
                                         (latched && capture.ready() && !previousCaptureReady);
                     if (haveHash && redraw) ++changed;
@@ -725,25 +856,13 @@ int main(int argc, char* argv[]) {
             if (recordedFrames.is_open()) {
                 constexpr auto framePeriod = std::chrono::nanoseconds(33333333);
                 while (now >= nextRecordedFrame) {
-                    const auto& pixels = display.framePixels();
-                    const unsigned sourceHeight = display.frameSourceHeight();
-                    if (!sourceHeight || pixels.size() < static_cast<size_t>(LCD_WIDTH) * sourceHeight) {
+                    if (!readLcdPicture()) {
                         std::cerr << "[Video] Invalid decoded LCD frame; stopping recording.\n";
                         recordedFrames.close();
                         break;
                     }
-                    for (int y = 0; y < LCD_HEIGHT; ++y) {
-                        const size_t sourceY = static_cast<size_t>(y) * sourceHeight / LCD_HEIGHT;
-                        for (int x = 0; x < LCD_WIDTH; ++x) {
-                            const uint32_t pixel = pixels[sourceY * LCD_WIDTH + x];
-                            const size_t output = (static_cast<size_t>(y) * LCD_WIDTH + x) * 3;
-                            recordedRgb[output] = static_cast<uint8_t>(pixel >> 16);
-                            recordedRgb[output + 1] = static_cast<uint8_t>(pixel >> 8);
-                            recordedRgb[output + 2] = static_cast<uint8_t>(pixel);
-                        }
-                    }
-                    recordedFrames.write(reinterpret_cast<const char*>(recordedRgb.data()),
-                                         static_cast<std::streamsize>(recordedRgb.size()));
+                    recordedFrames.write(reinterpret_cast<const char*>(lcdRgb.data()),
+                                         static_cast<std::streamsize>(lcdRgb.size()));
                     if (!recordedFrames) {
                         std::cerr << "[Video] Failed while writing LCD frames.\n";
                         recordedFrames.close();
@@ -766,7 +885,7 @@ int main(int argc, char* argv[]) {
 #endif
                 std::ostringstream title;
                 const char* engineLabel = useJit && (!autoTiming || clockedNative) ? "JIT" : "Interpreter";
-                title << "OceanBlast v0.4.3 (" << archLabel << " " << engineLabel << ") | Model speed "
+                title << "OceanBlast v" OCEANBLAST_VERSION " (" << archLabel << " " << engineLabel << ") | Model speed "
                       << std::fixed << std::setprecision(0) << speed << "%";
                 if (sound && audio.isInitialized()) {
                     title << " | Audio " << std::setprecision(1) << (bus.getAudioSampleRate() / 1000.0) << " kHz";
@@ -774,6 +893,7 @@ int main(int argc, char* argv[]) {
                     title << " | Audio Off";
                 }
                 title << (display.usesSyncedPresentation() ? " | VSync" : " | GDI")
+                      << (tvOut ? " | TV mode" : "")
                       << (display.paused ? " | PAUSE" : "");
                 display.setTitle(title.str());
 #ifdef OCEANBLAST_WITH_JIT
@@ -793,11 +913,30 @@ int main(int argc, char* argv[]) {
                             << ',' << paceSchedule.discardedLagMilliseconds() << ',' << audio.getProducedFrames() << '\n';
                     metrics.flush();
                 }
+                if (!storeEeprom()) display.showMessage("GAME SAVE FAILED");
                 lastStats = now; statsSteps = executedSteps; statsTicks = guestTicks; presented = changed = 0;
             }
             if (display.snapshot) {
                 display.snapshot = false;
-                saveSnapshot();
+                display.showMessage(saveScreenshot() ? "SCREENSHOT SAVED" : "SCREENSHOT FAILED");
+                if (debug) saveSnapshot();
+            }
+            if (display.saveState && cpu.canHandoff()) {
+                display.saveState = false;
+                display.showMessage(saveState(statePath) ? "STATE SAVED" : "STATE NOT SAVED");
+                paceSchedule.reset(Clock::now(), executedSteps, guestTicks);
+            }
+            if (display.loadState && cpu.canHandoff()) {
+                display.loadState = false;
+                const bool existing = std::filesystem::exists(statePath);
+                const bool loaded = existing && loadState(statePath);
+                display.showMessage(loaded ? "STATE LOADED" : existing ? "STATE NOT LOADED" : "NO SAVED STATE");
+                if (loaded) nextVideoProbe = executedSteps;
+                paceSchedule.reset(Clock::now(), executedSteps, guestTicks);
+            }
+            if (display.fastForward && !display.paused) {
+                display.showMessage("FAST FORWARD", 250);
+                paceSchedule.reset(Clock::now(), executedSteps, guestTicks);
             }
             if (display.paused) paceSchedule.reset(Clock::now(), executedSteps, guestTicks);
             if (display.paused && !display.singleStep) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); continue; }
@@ -922,6 +1061,9 @@ int main(int argc, char* argv[]) {
         executedSteps++;
     }
 
+    // First of all: the launcher ends a player that takes too long to close.
+    const bool eepromStored = storeEeprom();
+    if (!saveStatePath.empty() && !saveState(utf8Path(saveStatePath))) return 1;
     if (hostCostProfile && hostCostRunning) {
         const uint64_t totalNs = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - hostCostBegin).count();
         const uint64_t uiNs = hostUiNs > hostWaitNs ? hostUiNs - hostWaitNs : 0;
@@ -953,6 +1095,8 @@ int main(int argc, char* argv[]) {
         std::cerr<<"[Error] Cannot write execution checkpoint.\n"; return 1;
     }
 
+    // Closing the window is the normal end of a game; only diagnostic runs need the memory files.
+    const bool dumpMemory = debug || !gui || display.isOpen();
     if (bus.isMmuEnabled()) {
         std::cout << "\n--- [Linux Kernel dmesg / Log Buffer] ---" << std::endl;
         const u8* sdram = bus.getSdramPtr();
@@ -1030,8 +1174,7 @@ int main(int argc, char* argv[]) {
             for (size_t i = 0; i < fbSize; ++i) nonzero += frame[i] != 0;
             std::cout << "Active framebuffer nonzero bytes: " << nonzero << "/" << fbSize
                       << " (" << (is16bpp ? "16bpp RGB565" : "12bpp packed") << ")" << std::endl;
-            std::ofstream active("fb_active.raw", std::ios::binary);
-            active.write(reinterpret_cast<const char*>(frame), fbSize);
+            if (dumpMemory) std::ofstream("fb_active.raw", std::ios::binary).write(reinterpret_cast<const char*>(frame), fbSize);
         }
 
         const auto& capture = bus.getHostFrameCapture();
@@ -1039,19 +1182,20 @@ int main(int argc, char* argv[]) {
                   << "; abandoned partial sweeps: " << capture.abandoned()
                   << "; captured bytes: " << capture.size()
                   << "; synchronized presentations: " << display.presentedFrames() << '\n';
-        if (capture.ready()) {
+        if (dumpMemory && capture.ready()) {
             std::ofstream committed("fb_present.raw", std::ios::binary);
             committed.write(reinterpret_cast<const char*>(capture.data()), capture.size());
         }
         // Dump Framebuffer memory and full SDRAM
-        std::ofstream fb0("fb_30300000.raw", std::ios::binary);
-        if (fb0.is_open()) fb0.write(reinterpret_cast<const char*>(sdram + 0x300000), 153600);
-        std::ofstream fb1("fb_30310000.raw", std::ios::binary);
-        if (fb1.is_open()) fb1.write(reinterpret_cast<const char*>(sdram + 0x310000), 153600);
-        std::ofstream sdr("sdram.bin", std::ios::binary);
-        if (sdr.is_open()) sdr.write(reinterpret_cast<const char*>(sdram), ADDR_SDRAM_SIZE);
-        std::cout << "\n[Debug] Dumped sdram.bin (" << ADDR_SDRAM_SIZE / (1024 * 1024) << " MB)" << std::endl;
-
+        if (dumpMemory) {
+            std::ofstream fb0("fb_30300000.raw", std::ios::binary);
+            if (fb0.is_open()) fb0.write(reinterpret_cast<const char*>(sdram + 0x300000), 153600);
+            std::ofstream fb1("fb_30310000.raw", std::ios::binary);
+            if (fb1.is_open()) fb1.write(reinterpret_cast<const char*>(sdram + 0x310000), 153600);
+            std::ofstream sdr("sdram.bin", std::ios::binary);
+            if (sdr.is_open()) sdr.write(reinterpret_cast<const char*>(sdram), ADDR_SDRAM_SIZE);
+            std::cout << "\n[Debug] Dumped sdram.bin (" << ADDR_SDRAM_SIZE / (1024 * 1024) << " MB)" << std::endl;
+        }
         std::cout << "[Debug] Memory at PA 0x30204ba0:" << std::hex;
         for (u32 o = 0; o < 32; o += 4) {
             u32 val = 0;
@@ -1076,7 +1220,7 @@ int main(int argc, char* argv[]) {
     if (mmioProfile && !bus.saveMmioProfile("mmio_profile.csv")) {
         std::cerr << "[Error] Cannot save MMIO profile.\n"; return 1;
     }
-    if (!nvramPath.empty() && !bus.saveEeprom(nvramPath)) {
+    if (!eepromStored) {
         std::cerr << "[Error] Cannot save NVRAM file." << std::endl;
         return 1;
     }

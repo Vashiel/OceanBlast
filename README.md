@@ -9,16 +9,27 @@
   <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/History-CHANGELOG-informational" alt="Changelog" /></a>
 </p>
 
-**OceanBlast** is an open-source research and emulation project targeting the **Nikko digiBLAST** (2005), a European multimedia handheld console powered by the Samsung OCEAN-L-2D System-on-a-Chip (Samsung S3C2410A architecture, ARM920T CPU core running U-Boot 1.1.2 and embedded Linux 2.6.11).
+**OceanBlast** is an open-source research and emulation project targeting the **Nikko digiBLAST** (2005), a European multimedia handheld console powered by the Samsung OCEAN-L-20 System-on-a-Chip (Samsung S3C2410A architecture, ARM920T CPU core running U-Boot 1.1.2 and embedded Linux 2.6.11).
 
 ---
 
-## What's New in v0.4.3
+## What's New in v0.4.4
+
+* **Your saves are safe:** Game saves are now written within a second instead of only when the emulator closes, so a crash or a quick exit no longer costs progress. On Linux, saves are finally kept without any extra option. *Rayman 3* and *Cuccioli Cerca Amici* no longer lose their saves at the next start.
+* **Save states:** `F2` saves the current moment, `F3` brings it back, anywhere in a game. There is one state per cartridge. States may not load in later versions, so keep using the in-game saves for long-term progress.
+* **Fast forward and screenshots:** Hold `Tab` to speed up, press `F7` for a PNG screenshot. **File → Open Saves and Screenshots Folder** takes you to the files.
+* **Atari high scores:** The Atari games on the combined cartridges no longer start with an unbeatable record of `FFFFFF`. Existing saves are repaired.
+* **More dumps and folders work:** Dumps without the 16 spare bytes per page are recognized ([issue 2](https://github.com/Vashiel/OceanBlast/issues/2)), and cartridges can be in folders with Turkish, Japanese or other special letters.
+* **TV mode (optional):** **Settings → Video → TV mode** starts games as if the TV adapter was plugged in. Many games draw fewer pictures in this mode and *Wade Hixton's Counter Punch* runs at about half speed, so leave it off for normal play. The title bar shows when it is on.
+
+See [docs/123](docs/123_saves_states_and_screenshots.md) and the [CHANGELOG](CHANGELOG.md) for details.
+
+### Earlier: v0.4.3
 
 A huge thank you to **gorgyrip** for sharing an incredible amount of real-hardware information, photos of the console internals and cartridges, and real-hardware gameplay references. Since I don't own a physical digiBLAST, those insights made it possible to bring OceanBlast much closer to the actual hardware:
 
 * **Working `24C08` 1 KB Cartridge Saves:** Physical cartridges use a 1 KB `24C08` I2C EEPROM (`0x50–0x53`), not a 2 KB `24C16`. OceanBlast now matches this hardware layout so the digiBLAST Linux kernel auto-detects `24C08` cleanly and in-game saves persist across sessions *(existing 2048-byte `.nvram` files migrate automatically)*.
-* **16 MB Physical SDRAM & `OCEAN-L-2D` SoC:** Mainboard inspection confirmed `2× SAMSUNG K4S641632H-UC75` (16 MB total SDRAM) and the `OCEAN-L-2D` SoC (paired with the Giantplus `GPG24164IS1` Color STN display). OceanBlast now emulates the exact 16 MB SDRAM size and corrects the SoC identifier from `OCEAN-L-20` to `OCEAN-L-2D`.
+* **16 MB Physical SDRAM & `OCEAN-L-20` SoC:** Mainboard inspection confirmed `2× SAMSUNG K4S641632H-UC75` (16 MB total SDRAM) and the `OCEAN-L-20` SoC (paired with the Giantplus `GPG24164IS1` Color STN display). OceanBlast now emulates the exact 16 MB SDRAM size. *(v0.4.3 called the chip `OCEAN-L-2D`. The last character is a zero.)*
 * **Real-Hardware Timing Calibration:** Side-by-side timing checks against real hardware showed *Wade Hixton's Counter Punch* was running ~15% fast at ratio `6`. Adjusting its profile to ratio `5` (100 MIPS) brings Round 1 pacing within ~1.4% of the real console while also lowering host CPU load; *Superstar Chefs* was confirmed on pace at ratio `3`.
 
 *For earlier updates (including `v0.4.2` audio, x64 JIT, and 32-bit Windows fixes), see [CHANGELOG.md](CHANGELOG.md).*
@@ -58,7 +69,7 @@ Every log from a different PC, CPU, or audio setup helps move OceanBlast forward
 
 * **Full Autonomous Boot & Commercial Game Library (11 / 11 Titles):** Autonomously boots the 4-KB S3C2410 Steppingstone SRAM, U-Boot 1.1.2 (`nidc` NAND ID & `checkbattery` ADC checks), and embedded Linux 2.6.11 (`squashfs`, `devfs`, `s3c2410fb`, `cs43l43` ALSA sound, `greykbd` GPIO keypad) across all 11 tested commercial game cartridges.
 * **Cross-Platform x86-64 JIT & Portable ARM64 Interpreter:** Features a single-pass x86-64 native JIT backend (`X64ExecutionEngine`) supporting both Windows x64 and Linux System-V AMD64 ABIs (`R12`/`R13` entry bridge, 4,096-bucket intrusive code cache, 2-way guarded window linking, inline TLB fast path, and per-4 KB TLB mapping generations reaching ~90% native coverage in active scenes), paired with an exact ARM920T reference interpreter, direct **ARM FPA11 (`cp1`/`cp2`)** hardware float execution, and ARM64 Linux (`aarch64`) support.
-* **Win32 Launcher & Portable SDL2 Frontend:** On Windows 7–11, includes a resizable `1024×768` Win32/DXGI VSync launcher with live 7-language UI localization (**English**, **Deutsch**, **Español**, **Italiano**, **Nederlands**, **Français**, **Türkçe**), interactive **Console Skin**, fullscreen (`F11`), per-cartridge NVRAM saves (`sessions/nvram/`), and live **XInput / DirectInput8 / Stadia / PlayStation / USB** controller remapping. On Linux (`x86_64` and `aarch64`), provides an SDL2 video/audio/GameController player (`display_sdl.cpp`, `audio_sdl.cpp`).
+* **Win32 Launcher & Portable SDL2 Frontend:** On Windows 7–11, includes a resizable `1024×768` Win32/DXGI VSync launcher with live 7-language UI localization (**English**, **Deutsch**, **Español**, **Italiano**, **Nederlands**, **Français**, **Türkçe**), interactive **Console Skin**, fullscreen (`F11`), per-cartridge NVRAM saves (`sessions/nvram/`), save states, screenshots, and live **XInput / DirectInput8 / Stadia / PlayStation / USB** controller remapping. On Linux (`x86_64` and `aarch64`), provides an SDL2 video/audio/GameController player (`display_sdl.cpp`, `audio_sdl.cpp`).
 * **MP3 Player Cartridge & 256-MB Music Store Manager:** Opt-in S3C2410 OHCI USB mass-storage emulation (`sessions/mp3-storage.img`) with an integrated FAT16 track manager (**Settings → MP3 Storage...**).
 
 ---
@@ -89,15 +100,15 @@ Load the MP3 firmware cartridge to create a separate **256-MB FAT16 music store*
 
 | Package | Target Platform | Execution Engine & Graphics |
 | :--- | :--- | :--- |
-| **`oceanblast-v0.4.3-windows7-11-x64.zip`** (`bin/oceanblast.exe`) | Windows 7 SP1 – Windows 11 (64-bit) | **x86-64 Native JIT + Interpreter Hybrid**, dynamic D3D11/DXGI VSync with automatic GDI fallback |
-| **`oceanblast-v0.4.3-windows7-11-x86.zip`** (`bin/oceanblast-x86.exe`) | Windows 7 SP1 – Windows 11 (32-bit x86, SSE2) | **ARM920T Interpreter** (no JIT; heavy titles such as *Wade* at 100 MIPS may run below full speed), dynamic D3D11/DXGI VSync with automatic GDI fallback |
-| **`oceanblast-v0.4.3-linux-x64.tar.gz`** (`oceanblast`) | Linux x86-64 (GLIBC 2.41+, SDL2) | **x86-64 Native JIT (System-V ABI) + Interpreter Hybrid**, SDL2 video/audio/gamepad |
-| **`oceanblast-v0.4.3-linux-arm64.tar.gz`** (`oceanblast`) | Linux ARM64 (`aarch64`, GLIBC 2.41+, SDL2) | **ARM920T + FPA11 Interpreter**, SDL2 video/audio/gamepad |
+| **`oceanblast-v0.4.4-windows7-11-x64.zip`** (`bin/oceanblast.exe`) | Windows 7 SP1 – Windows 11 (64-bit) | **x86-64 Native JIT + Interpreter Hybrid**, dynamic D3D11/DXGI VSync with automatic GDI fallback |
+| **`oceanblast-v0.4.4-windows7-11-x86.zip`** (`bin/oceanblast-x86.exe`) | Windows 7 SP1 – Windows 11 (32-bit x86, SSE2) | **ARM920T Interpreter** (no JIT; heavy titles such as *Wade* at 100 MIPS may run below full speed), dynamic D3D11/DXGI VSync with automatic GDI fallback |
+| **`oceanblast-v0.4.4-linux-x64.tar.gz`** (`oceanblast`) | Linux x86-64 (GLIBC 2.41+, SDL2) | **x86-64 Native JIT (System-V ABI) + Interpreter Hybrid**, SDL2 video/audio/gamepad |
+| **`oceanblast-v0.4.4-linux-arm64.tar.gz`** (`oceanblast`) | Linux ARM64 (`aarch64`, GLIBC 2.41+, SDL2) | **ARM920T + FPA11 Interpreter**, SDL2 video/audio/gamepad |
 
 Double-click `bin/oceanblast.exe` on Windows (or download an archive from [GitHub Releases](https://github.com/Vashiel/OceanBlast/releases)) to start:
 
 1. **Windows GUI Launcher:** Extract all archive files (including `assets/digiblast-skin.png` for Console Skin mode) and launch `oceanblast.exe` with no arguments, then press **Ctrl+O**, choose **File → Load ROM…**, or **drag and drop** a legally dumped `.bin` / `.rom` image onto the window.
-2. **Linux x86-64 & ARM64 (`libsdl2-2.0-0`):** Install the SDL2 runtime (`sudo apt install libsdl2-2.0-0` on Debian/Ubuntu) and launch `./oceanblast <cartridge.bin> --gui --sound [--scale 3]`.
+2. **Linux x86-64 & ARM64 (`libsdl2-2.0-0`):** Install the SDL2 runtime (`sudo apt install libsdl2-2.0-0` on Debian/Ubuntu) and launch `./oceanblast <cartridge.bin> --gui --sound [--scale 3]`. Saves, states and screenshots are kept in `~/.local/share/oceanblast`.
 3. **Language & System:** On Windows, open **Settings → Folders & System** to switch the UI language live or configure your default ROM directory. Use the **Playback** menu (or `--cart-language <lang>` on CLI) to select cartridge language.
 4. **Controls:** Open **Settings → Controls** on Windows to customize presets (**Stadia / Xbox**, **PlayStation**, **digiBLAST / USB**) or rebind keys/pads; Linux builds support keyboard mappings and standard SDL2 `GameController` pads out of the box.
 5. **Video & Audio:** Adjust audio volume, aspect ratio (**3:2 Native**, **4:3**, **Stretched**), scaling, and **Fullscreen** via **F11** / **Alt+Enter**.
@@ -113,6 +124,8 @@ Double-click `bin/oceanblast.exe` on Windows (or download an archive from [GitHu
 | **Media Play / Stop** | `GPG9` (`EINT17`) / `GPG10` (`EINT18`) | Dedicated skin / Playback menu | `P` (`F10`) / `Backspace` (`F9`) |
 | **Rewind / Forward** | `GPG0` / `GPG13` | `LT (L2)` / `RT (R2)` | `F8` / `F12` |
 | **Open ROM / Fullscreen / Stop** | — | — | `Ctrl+O` / `F11` (`Alt+Enter`) / `Escape` |
+| **Save State / Load State** | — | — | `F2` / `F3` |
+| **Fast Forward / Pause / Screenshot** | — | — | `Tab` (hold) / `F5` / `F7` |
 
 ---
 
@@ -127,12 +140,12 @@ All 11 tested commercial game cartridges boot autonomously through Steppingstone
 | **Crazy Jack** `[G] (EN)` | Yes | Title, Level Select & In-Game | Plays (Auto 2×) | Native 12-bpp LCD444 (`GPH8 = 1`) |
 | **Cuccioli Cerca Amici** `[G] (IT)` | Yes | Main Menu & In-Game | Plays (Auto 3×) | 64 MB NAND (`0x98, 0x76`); 12-bpp LCD444 |
 | **DigiQUAD** `[G] (EN)` | Yes | Main Menu & Racing Scene | Plays (Auto 2×) | Native 12-bpp LCD444 (`GPH8 = 1`) |
-| **Gormiti: Agguato nella Valle** `[G] (IT)` | Yes | Title, Character Select & Bracket | Plays (Auto 5×) | 32 MB NAND (`0x98, 0x75`); 16-bpp RGB565 |
-| **Gormiti: Lotta Oscura** `[G] (IT)` | Yes | Intro, Title & Gameplay | Plays (Auto 5×) | 32 MB NAND (`0x98, 0x75`); 16-bpp RGB565 |
-| **Gormiti: Masters of the Gorm Island** `[G] (IT)` | Yes | Main Menu & In-Game Level/HUD | Plays (Auto 5×) | 16 MB NAND (`0x98, 0x73`); 16-bpp RGB565 |
+| **Gormiti: Agguato nella Valle** `[G] (IT)` | Yes | Title, Character Select & Bracket | Plays (Auto 5×) | 32 MB NAND (`0x98, 0x75`); 12-bpp LCD444 |
+| **Gormiti: Lotta Oscura** `[G] (IT)` | Yes | Intro, Title & Gameplay | Plays (Auto 5×) | 32 MB NAND (`0x98, 0x75`); 12-bpp LCD444 |
+| **Gormiti: Masters of the Gorm Island** `[G] (IT)` | Yes | Main Menu & In-Game Level/HUD | Plays (Auto 5×) | 16 MB NAND (`0x98, 0x73`); 12-bpp LCD444 |
 | **Pitfall: The Lost Expedition** `[G] (EN)` | Yes | Intro, Title & Gameplay | Smooth (Auto 3×) | Native 12-bpp LCD444 |
-| **Rayman 3** `[G] (M10)` | Yes | Intro, Title & In-Game Levels | Smooth (Auto 4×) | 16-bpp RGB565; ~40 frame submissions/s |
-| **Spider-Man: Mysterio's Menace** `[G] (EN)` | Yes | Main Menu, Story & In-Game | Plays (Auto 3×) | 16-bpp RGB565 |
+| **Rayman 3** `[G] (M10)` | Yes | Intro, Title & In-Game Levels | Smooth (Auto 4×) | 12-bpp LCD444; ~40 frame submissions/s |
+| **Spider-Man: Mysterio's Menace** `[G] (EN)` | Yes | Main Menu, Story & In-Game | Plays (Auto 3×) | 12-bpp LCD444 |
 | **Superstar Chefs** `[G] (EN)` | Yes | Menus & In-Game Levels | Smooth (Auto 3×) | Native 12-bpp LCD444; FPA11 audio synthesis & EEPROM health migration |
 | **Wade Hixton's Counter Punch** `[G] (EN)` | Yes | Intro, Title & Boxing Matches | Plays (Auto 5×) | Native 12-bpp LCD444 (`GPH8 = 1`); ~90% native x86-64 JIT execution |
 
@@ -143,13 +156,13 @@ All 11 tested commercial game cartridges boot autonomously through Steppingstone
 | **Gormiti / SpongeBob / Yu-Gi-Oh!** *(Video)* | Yes | Visible Episode Video | Keypad Controls Active | 240-row scanout & coherent frame latch |
 | **SpongeBob / Winx** *(IT/ES Combined)* | Yes | Language Menu & Episode Video | Keypad Controls Active | 12-bpp LCD444 (`GPH8 = 1`) & I2C EEPROM |
 | **Sonic X / Winx** *(IT/ES Video-Only)* | Yes | Complete Frame Sweeps (Auto 3×) | Keypad Controls Active | Native frame capture enabled automatically |
-| **Totally Spies / Winx** *(NL Video-Only)* | Yes | Black Framebuffer | Player State `PLAYING` | Active framebuffer remains zeroed (see [docs/30](docs/30_realvideo_frame_delivery.md)) |
+| **Totally Spies / Winx** *(NL Video-Only)* | Yes | Visible Episode Video | Player State `PLAYING` | All 12 tested video cartridges show their episodes (see [docs/30](docs/30_realvideo_frame_delivery.md)) |
 
 ---
 
 ## Hardware & Emulated Subsystems
 
-| Subsystem | S3C2410A / OCEAN-L-2D Specification | OceanBlast Implementation |
+| Subsystem | S3C2410A / OCEAN-L-20 Specification | OceanBlast Implementation |
 | :--- | :--- | :--- |
 | **x86-64 JIT Backend** | ARM920T (ARMv4T 32-bit ARM + 16-bit Thumb) | Shared ARM/Thumb IR, single-pass `x86::Assembler`, shared Windows x64 entry bridge (`R12`/`R13`), 4,096-bucket intrusive cache, 2-way guarded window links, inline TLB reads, per-4 KB TLB mapping generations ([docs/115](docs/115_shared_native_entry_and_dispatch.md), [docs/116](docs/116_page_tlb_generation_and_flat_mmio.md)) |
 | **Interpreter, FPA11 & MMU** | ARM920T CP15, 16 KB I/D-Cache, MMU | Reference/fallback interpreter, direct FPA11 (`cp1`/`cp2`) hardware float execution, compact 8-byte 2,048-entry TLB, $O(1)$ MVA invalidation, and Linux COW permission faults ([docs/44](docs/44_superstar_chefs_analysis_and_fix.md), [docs/82](docs/82_compact_tlb_entries.md)) |
@@ -186,7 +199,7 @@ cmake --build build/linux-arm64 -j 8
 ctest --test-dir build/linux-arm64 --output-on-failure
 ```
 
-This builds `build/linux-arm64/oceanblast` with the ARM920T + FPA11 interpreter and SDL2 video/audio/controller backends and runs all 19 portable CTest suites (using `qemu-aarch64-static` automatically when cross-compiling if installed).
+This builds `build/linux-arm64/oceanblast` with the ARM920T + FPA11 interpreter and SDL2 video/audio/controller backends and runs all 20 portable CTest suites (using `qemu-aarch64-static` or `qemu-aarch64` automatically when cross-compiling if installed).
 
 ### 3. Legacy `Makefile` Build (Windows Interpreter / Tools)
 
@@ -198,14 +211,14 @@ make test
 ### 4. Command-Line Invocation
 
 ```bash
-bin/oceanblast <cartridge.bin> [--gui] [--sound] [--engine <jit|interpreter>] [--scale <2|3|4>] [--window-mode <plain|skin>] [--fullscreen]
+bin/oceanblast <cartridge.bin> [--gui] [--sound] [--engine <jit|interpreter>] [--scale <2|3|4>] [--window-mode <plain|skin>] [--fullscreen] [--tv-out] [--load-state <file>]
 ```
 
 ---
 
 ## Documentation & Research Archive
 
-* **[Technical Documentation Index (`docs/README.md`)](docs/README.md):** Structured subsystem reference and indexed archive of all hardware reverse-engineering and validation reports (`docs/00`–`docs/122`).
+* **[Technical Documentation Index (`docs/README.md`)](docs/README.md):** Structured subsystem reference and indexed archive of all hardware reverse-engineering and validation reports (`docs/00`–`docs/123`).
 * **[Development Roadmap (`ROADMAP.md`)](ROADMAP.md):** Current J0–J6 and T0–T4 milestone status and validation rules.
 * **[Changelog (`CHANGELOG.md`)](CHANGELOG.md):** Release and milestone history.
 

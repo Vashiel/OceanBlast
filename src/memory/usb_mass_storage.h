@@ -1,4 +1,5 @@
 #pragma once
+#include "../core/utf8_path.h"
 #include "../core/types.h"
 #include <algorithm>
 #include <array>
@@ -15,7 +16,7 @@ public:
     enum class Result { Success, Nak, Stall };
     bool attach(const std::string& path) {
         disk.close(); disk.clear(); bytes=0;
-        disk.open(path, std::ios::in|std::ios::out|std::ios::binary|std::ios::ate);
+        disk.open(utf8Path(path), std::ios::in|std::ios::out|std::ios::binary|std::ios::ate);
         const auto length=disk.tellg();
         if (!disk || length < 512 || uint64_t(length)%512 || uint64_t(length)/512 > 0xffffffffu) {
             disk.close(); return false;

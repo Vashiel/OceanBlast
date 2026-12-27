@@ -178,6 +178,12 @@ static void runSettingsNotificationChecks() {
     SendMessageW(settingsWindow, WM_HSCROLL, TB_THUMBPOSITION, reinterpret_cast<LPARAM>(volume));
     restored.load();
     check("Volume slider change persists", settings.soundVolume == 62 && restored.soundVolume == 62);
+    showSettings(3);
+    SendMessageW(GetDlgItem(settingsWindow, 969), BM_SETCHECK, BST_CHECKED, 0);
+    SendMessageW(settingsWindow, WM_COMMAND, MAKEWPARAM(969, BN_CLICKED),
+                 reinterpret_cast<LPARAM>(GetDlgItem(settingsWindow, 969)));
+    restored.load();
+    check("TV mode checkbox changes and persists", !original.tvOut && settings.tvOut && restored.tvOut);
     check("Fresh process reads audio edits without an extra INI flush", freshProcessReadsAudioSettings());
     settings = original;
     saveSettings();
@@ -215,7 +221,9 @@ static void CALLBACK inspect(HWND, UINT, UINT_PTR timer, DWORD) {
     check("Embedded OceanBlast logo and symbol loaded", bool(logo) && bool(symbol) && logo->GetWidth() > logo->GetHeight());
     check("Main menu bar has File, Playback, and Settings menus",
           GetMenu(window) != nullptr &&
-          GetMenuItemCount(GetSubMenu(GetMenu(window), 0)) == 9 &&
+          GetMenuItemCount(GetSubMenu(GetMenu(window), 0)) == 13 &&
+          GetMenuState(GetMenu(window), SaveStateCmd, MF_BYCOMMAND) != UINT(-1) &&
+          GetMenuState(GetMenu(window), LoadStateCmd, MF_BYCOMMAND) != UINT(-1) &&
           GetMenuItemCount(GetSubMenu(GetMenu(window), 1)) == 9 &&
           GetMenuItemCount(GetSubMenu(GetMenu(window), 2)) == 8 &&
           GetMenuState(GetSubMenu(GetMenu(window), 2), ManageMp3Storage, MF_BYCOMMAND) != UINT(-1));
@@ -285,6 +293,19 @@ static void CALLBACK inspect(HWND, UINT, UINT_PTR timer, DWORD) {
     PostMessageW(window, WM_CLOSE, 0, 0);
 }
 
+static void runUnicodeSettingsChecks() {
+    using oceanblast::win::FrontendSettings;
+    std::ofstream(L"build/test_windows_settings.ini", std::ios::binary) << "[folders]\r\nlast_rom=C:\\Games\\a.bin\r\n[audio]\r\nvolume=37\r\n";
+    FrontendSettings settings;
+    settings.load();
+    check("Settings of older versions are kept", settings.lastRom == L"C:\\Games\\a.bin" && settings.soundVolume == 37);
+    settings.lastRom = L"D:\\\x15eule \x65e5\x672c\\a.bin";
+    check("Path outside the system code page saved", settings.save(L"keyboard"));
+    FrontendSettings restored;
+    restored.load();
+    check("Path outside the system code page restored", restored.lastRom == settings.lastRom && restored.soundVolume == 37);
+}
+
 int main(int argc, char** argv) {
     if (argc == 2 && std::string(argv[1]) == "--check-saved-audio") {
         oceanblast::win::FrontendSettings saved;
@@ -295,6 +316,8 @@ int main(int argc, char** argv) {
     DeleteFileW(L"build/test_windows_settings.ini");
     runControllerMappingChecks();
     runControllerPreferenceChecks();
+    DeleteFileW(L"build/test_windows_settings.ini");
+    runUnicodeSettingsChecks();
     DeleteFileW(L"build/test_windows_settings.ini");
     SetTimer(nullptr, 0, 200, inspect);
     const int result = oceanblast::launcher::run();

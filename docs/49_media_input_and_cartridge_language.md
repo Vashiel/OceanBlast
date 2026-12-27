@@ -19,6 +19,15 @@ Grouped external interrupts are reevaluated after child pending bits, child mask
 
 The cartridge language setting is persisted independently of the interface language. It is applied to EEPROM byte zero before guest boot, after loading saved EEPROM state. The ten choices are Auto, Ask, seven explicit languages, and Keep Saved EEPROM Value. The Playback language menu restarts a running cartridge; changing the settings combo applies on the next launch.
 
+> **Update (2026-12-27):** The byte is only written for video and combined cartridges, the MP3 player and unrecognized dumps. Four of the eleven game cartridges keep save data there, and the start sequences of the other seven show no language change between the values 255 and 8. Writing the byte at every start damaged these saves:
+>
+> | Game | EEPROM byte 0 | Effect of writing the language |
+> | --- | --- | --- |
+> | *Cuccioli Cerca Amici* | First letter of slot 1 | XOR check fails, all three slots are reset (reproduced) |
+> | *Rayman 3* | Start of the signature `55 44 22 00` | Save area is cleared (reproduced) |
+> | *Pitfall* | Start of the signature `AD DE` | Signature destroyed, loss of a save not tested |
+> | *Gormiti: Agguato nella Valle* | First value of the save data | Value changed (reproduced) |
+
 | Language | EEPROM byte |
 | --- | --- |
 | English | 1 |

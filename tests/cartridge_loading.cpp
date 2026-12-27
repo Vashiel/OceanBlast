@@ -18,5 +18,22 @@ int main() {
     const bool identical = bus.loadCartridge(path.string()) && bus.getCartNand() == source;
     std::filesystem::remove(path);
     std::cout << (identical ? "PASS" : "FAIL") << " Cartridge loading preserves every input NAND byte\n";
-    return identical ? 0 : 1;
+
+    // READ ID for each raw image size (528-byte pages): 16, 32, 64 and 128 MiB.
+    bool ids = true;
+    const struct { size_t size; oceanblast::u8 maker, device; } chips[] = {
+        {17301504, 0x98, 0x73}, {34603008, 0x98, 0x75}, {69206016, 0x98, 0x76}, {138412032, 0xec, 0x79}};
+    for (const auto& chip : chips) {
+        std::ofstream(path, std::ios::binary).close();
+        std::filesystem::resize_file(path, chip.size);
+        oceanblast::Bus reader;
+        ids = reader.loadCartridge(path.string()) && ids;
+        std::filesystem::remove(path);
+        reader.write32Phys(0x4e000004, 0x90);
+        reader.write32Phys(0x4e000008, 0);
+        ids = reader.read8Phys(0x4e00000c) == chip.maker && ids;
+        ids = reader.read8Phys(0x4e00000c) == chip.device && ids;
+    }
+    std::cout << (ids ? "PASS" : "FAIL") << " READ ID matches the image size\n";
+    return identical && ids ? 0 : 1;
 }

@@ -307,6 +307,18 @@ void Display::processEvents() {
                     }
                     break;
                 }
+                if (sym == SDLK_F2) {
+                    if (isDown && !isRepeat) saveState = true;
+                    break;
+                }
+                if (sym == SDLK_F3) {
+                    if (isDown && !isRepeat) loadState = true;
+                    break;
+                }
+                if (sym == SDLK_TAB) {
+                    fastForward = isDown;
+                    break;
+                }
                 if (sym == SDLK_F5) {
                     if (isDown && !isRepeat) paused = !paused;
                     break;
@@ -383,6 +395,7 @@ void Display::updateFrameData(const uint8_t* src, bool is16bpp, size_t stride, u
     m_sourceHeight = sourceHeight;
     m_pixels.resize(static_cast<size_t>(LCD_WIDTH) * sourceHeight);
     decodeFramebuffer(src, m_pixels.data(), is16bpp, stride, LCD_WIDTH, sourceHeight);
+    drawMessage();
 
     if (!state->texture || state->textureHeight != sourceHeight) {
         if (state->texture) SDL_DestroyTexture(state->texture);

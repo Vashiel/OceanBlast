@@ -16,6 +16,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
@@ -278,6 +280,24 @@ inline std::wstring settingsPath() {
     return (folder / L"windows.ini").wstring();
 }
 
+// Windows keeps letters outside the system code page only in a settings file with a UTF-16 mark.
+inline void makeSettingsUnicode(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    const std::string old((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    input.close();
+    if (old.compare(0, 2, "\xff\xfe") == 0) return;
+    const int size = static_cast<int>(old.size());
+    const int length = MultiByteToWideChar(CP_ACP, 0, old.data(), size, nullptr, 0);
+    std::wstring text(static_cast<size_t>(length) + 1, L'\xfeff');
+    MultiByteToWideChar(CP_ACP, 0, old.data(), size, &text[1], length);
+    auto temporary = path; temporary += L".tmp";
+    std::ofstream output(temporary, std::ios::binary);
+    output.write(reinterpret_cast<const char*>(text.data()), static_cast<std::streamsize>(text.size() * sizeof(wchar_t)));
+    output.close();
+    std::error_code error;
+    if (output) std::filesystem::rename(temporary, path, error);
+}
+
 struct FrontendSettings {
     std::wstring romFolder;
     std::wstring lastRom;
@@ -298,6 +318,7 @@ struct FrontendSettings {
     unsigned videoAspect = 0;      // 0: 3:2 native, 1: 4:3, 2: stretched
     bool integerScale = false;
     bool smoothVideo = false;
+    bool tvOut = false;            // TV adapter connected, applied when a game starts
     unsigned displayFormat = 0;    // 0: Automatic, 1: RGB444 480B, 2: RGB444, 3: RGB565, 4: LCD registers
     unsigned timingMode = 0;       // 0: Auto ROM preset, 1: 1x, 2: Register clocks, 3: 2x, 4: 4x, 5: 8x
     bool keepNvram = true;
@@ -317,6 +338,7 @@ struct FrontendSettings {
 
     void load() {
         const auto path = settingsPath();
+        makeSettingsUnicode(path);
         wchar_t value[32768]{};
         auto get = [&](const wchar_t* section, const wchar_t* key) {
             GetPrivateProfileStringW(section, key, L"", value, 32768, path.c_str());
@@ -334,6 +356,7 @@ struct FrontendSettings {
         videoAspect = std::min(2u, GetPrivateProfileIntW(L"video", L"aspect", 0, path.c_str()));
         integerScale = GetPrivateProfileIntW(L"video", L"integer", 0, path.c_str()) != 0;
         smoothVideo = GetPrivateProfileIntW(L"video", L"smooth", 0, path.c_str()) != 0;
+        tvOut = GetPrivateProfileIntW(L"video", L"tv_out", 0, path.c_str()) != 0;
         displayFormat = std::min(4u, GetPrivateProfileIntW(L"video", L"decoder", 0, path.c_str()));
         timingMode = std::min(5u, GetPrivateProfileIntW(L"system", L"timing", 0, path.c_str()));
         keepNvram = GetPrivateProfileIntW(L"system", L"nvram", 1, path.c_str()) != 0;
@@ -361,6 +384,7 @@ struct FrontendSettings {
         put(L"video", L"aspect", std::to_wstring(videoAspect));
         put(L"video", L"integer", std::to_wstring(integerScale ? 1 : 0));
         put(L"video", L"smooth", std::to_wstring(smoothVideo ? 1 : 0));
+        put(L"video", L"tv_out", std::to_wstring(tvOut ? 1 : 0));
         put(L"video", L"decoder", std::to_wstring(displayFormat));
         put(L"system", L"language", std::to_wstring(language));
         put(L"system", L"cart_language", std::to_wstring(cartLanguage));

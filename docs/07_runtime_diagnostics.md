@@ -10,7 +10,8 @@ The host polls input every 10,000 instructions and schedules presentation using 
 
 - F5: pause/resume CPU execution; window events and metrics remain responsive.
 - F6: pause and execute one CPU instruction.
-- F7: save `snapshot_<instruction-count>.raw` (240x160 packed RGB444) and `.txt` (registers, CPSR, PC, framebuffer). Works while paused too.
+- F7: save a PNG screenshot. With `--debug` also `snapshot_<instruction-count>.raw` (240x160 packed RGB444) and `.txt` (registers, CPSR, PC, framebuffer). Works while paused too. Before v0.4.4 it only wrote the raw files.
+- F2, F3 and Tab: save state, load state, fast forward ([Saves and states](123_saves_states_and_screenshots.md)).
 
 The launcher **FPS-Log** checkbox (on by default) adds `--profile` and records `performance.csv` with low overhead. **Debug-Log** adds `--debug`, enabling detailed hardcoded ARM probes, abort reports, and syscall logging. Guest writes such as repeated ALSA `snd_pcm_stop` messages are logged once per guest write, which can cause substantial disk output and slow play. Keep Debug-Log off while measuring normal speed. `--trace` also enables CPU probes and its initial instruction trace.
 

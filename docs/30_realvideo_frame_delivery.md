@@ -33,6 +33,10 @@ The original captures covered only 160 rows. Subsequent LCD inspection found tha
 
 Additional five-billion-instruction probes at 4x also produce colored episode imagery for Winx Club (NL/FR/EN/TR) and Totally Spies (IT), using the same blank device image and input script. The [additional observations](validation/2026-10-09_additional_video_delivery.csv) record 407 and 472 successful transform returns respectively. These two probes have no matched 1x or GUI/audio comparison.
 
+## All Video Cartridges (2026-12-27)
+
+All 12 local video cartridges were run for 60 emulated seconds each at their preset ratio, with one picture per second and the first episode started by script. Every one of them shows its episode, including Totally Spies (NL) and Winx Club (NL), which the project README listed with a black framebuffer. Longer playback and sound were not part of this check.
+
 ## GUI Confirmation and Limits
 
 The installed optimized executable repeats the Italian/Spanish Winx video replay with GUI and sound at 4x. It reaches five billion instructions, closes normally and produces the same final framebuffer as the headless transform probe. [GUI metadata](validation/2026-10-09_winx_video_gui.csv) records that match and the executable identity.

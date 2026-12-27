@@ -10,7 +10,7 @@ if(NOT DEFINED SDL2_DIR)
 endif()
 
 if(NOT DEFINED CMAKE_CROSSCOMPILING_EMULATOR)
-  find_program(OCEANBLAST_QEMU_AARCH64 qemu-aarch64-static)
+  find_program(OCEANBLAST_QEMU_AARCH64 NAMES qemu-aarch64-static qemu-aarch64)
   if(OCEANBLAST_QEMU_AARCH64)
     set(CMAKE_CROSSCOMPILING_EMULATOR "${OCEANBLAST_QEMU_AARCH64}" CACHE FILEPATH "Emulator for aarch64 tests")
   endif()

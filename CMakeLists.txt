@@ -75,6 +75,7 @@ if(OCEANBLAST_BUILD_TESTS)
     machine
     mmu_translation
     mp3_storage
+    save_state
     timer4
     uart_interrupt
     usb_storage

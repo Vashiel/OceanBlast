@@ -1,3 +1,4 @@
+#include "core/cartridge_nvram.h"
 #include "memory/bus.h"
 #include <cstdio>
 #include <filesystem>
@@ -39,14 +40,16 @@ int main() {
 
     Bus bus; bus.reset();
     constexpr u32 con = 0x54000000, stat = con + 4, ds = con + 12;
+    // PCLK 12 MHz after reset; IICCON 0xe8 selects PCLK / 512 / 9, nine clocks per byte.
+    constexpr size_t byteTicks = 9ull * 512 * 9 * 20000000 / 12000000;
     auto start = [&](u8 address, bool irq = true) {
         bus.write32(con, irq ? 0xe8 : 0xc8);
         bus.write32(stat, address & 1 ? 0x90 : 0xd0);
         bus.write8(ds, address);
         bus.write32(stat, address & 1 ? 0xb0 : 0xf0);
-        bus.tick(50);
+        bus.tick(byteTicks);
     };
-    auto send = [&](u8 value) { bus.write8(ds, value); bus.write32(con, 0xe8); bus.tick(50); };
+    auto send = [&](u8 value) { bus.write8(ds, value); bus.write32(con, 0xe8); bus.tick(byteTicks); };
     auto stop = [&]() { bus.write32(stat, bus.read32(stat) & ~0x20u); bus.write32(con, 0xc8); };
     bus.write32(0x4a000008, ~(1u << 27));
     start(0x20);
@@ -59,16 +62,40 @@ int main() {
     send(0x23); send(0x67); send(0x89); stop();
     start(0xa0); send(0x23); start(0xa1);
     check("I2C repeated START receives a separate address completion", bus.read32(ds) == 0xa1);
-    bus.write32(con, 0xe8); bus.tick(49);
+    bus.write32(con, 0xe8); bus.tick(byteTicks - 1);
     check("I2C next byte waits until completion time", !(bus.read32(con) & 0x10));
     bus.tick(1);
     check("I2C random read returns written data through IICDS", bus.read32(ds) == 0x67 && !(bus.read32(stat) & 1));
-    bus.write32(con, 0x68); bus.tick(50);
+    bus.write32(con, 0x68); bus.tick(byteTicks);
     check("I2C final receive byte is available with master's NACK", bus.read32(ds) == 0x89 && (bus.read32(stat) & 1));
-    bus.write32(con, 0xe8); stop(); bus.tick(100);
+    bus.write32(con, 0xe8); stop(); bus.tick(2 * byteTicks);
     check("I2C STOP cancels the scheduled next byte", !(bus.read32(con) & 0x10));
     start(0x20); stop(); start(0xa0);
     check("I2C next ACK clears prior read-only NACK status", !(bus.read32(stat) & 1));
+
+    {
+        Bus erased; erased.reset();
+        const auto valid = [&] { u8 sum = 0; for (size_t i = 0; i < 15; ++i) sum ^= erased.getEepromByte(i); return sum == erased.getEepromByte(15); };
+        initializeCuccioliSave(erased);
+        check("Erased Cuccioli chip starts with empty slots", erased.getEepromByte(1) == 'u' && valid());
+        for (size_t i = 0; i < 16; ++i) erased.setEepromByte(i, i < 4 ? 0x7f : 0xff);
+        initializeCuccioliSave(erased);
+        check("Nameless unlocked Cuccioli slot is replaced", erased.getEepromByte(1) == 'u' && valid());
+        erased.setEepromByte(0, 0xc1); erased.setEepromByte(1, 'A');
+        initializeCuccioliSave(erased);
+        check("Named Cuccioli slot is kept", erased.getEepromByte(0) == 0xc1 && erased.getEepromByte(1) == 'A');
+    }
+    {
+        Bus atari; atari.reset();
+        atari.setEepromByte(0, 9);                                        // language
+        atari.setEepromByte(0x83, 0x12); atari.setEepromByte(0x84, 0xff); atari.setEepromByte(0x85, 0xff); // a used field
+        atari.setEepromByte(0x86, 0x34);
+        initializeAtariSave(atari);
+        check("Erased Atari records start at zero, used bytes stay",
+            atari.getEepromByte(0) == 9 && atari.getEepromByte(1) == 0 && atari.getEepromByte(0x82) == 0 &&
+            atari.getEepromByte(0x83) == 0x12 && atari.getEepromByte(0x84) == 0xff && atari.getEepromByte(0x85) == 0xff &&
+            atari.getEepromByte(0x86) == 0x34 && atari.getEepromByte(1023) == 0);
+    }
 
     const auto tmpDir = std::filesystem::temp_directory_path();
     const auto p1024 = tmpDir / "oceanblast-test-1024.nvram";

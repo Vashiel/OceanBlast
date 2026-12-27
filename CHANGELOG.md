@@ -4,6 +4,37 @@ This changelog records releases, architectural milestones, and empirical validat
 
 ---
 
+## v0.4.4 — 2026-12-27 — Safe Saves, Save States, Fast Forward, Screenshots & TV Mode
+
+* **TV Mode (`src/memory/bus.cpp`, `src/main.cpp`, `src/display/launcher.h`, `src/display/windows_input.h`):**
+  * New checkbox **Settings → Video → TV mode** and command-line option `--tv-out`. The game boots as with the TV adapter connected: the guest kernel switches the LCD controller to 16-bpp RGB565. The setting applies when a game starts, because the kernel reads the pin only while it boots. Many games draw fewer pictures per second in this mode.
+  * The title bar shows `TV mode` while it is active, and the checkbox warns about slower games. In *Wade Hixton's Counter Punch* the round clock needs 26 s for `89 -> 80` in TV mode and 14 s without it. The recorded console needs 14.2 s. No recording of *Wade* with the TV adapter is known, so the speed in TV mode is not verified.
+  * `GPH8` as an input now always follows the adapter. Before, a 1 written to `GPHDAT` hid the TV level, so *Rayman 3*, *Spider-Man*, *Cuccioli*, *Pitfall* and the *Gormiti* games stayed in LCD mode ([docs/42](docs/42_wade_gph8_lcd_mode.md)). `--tv-out` replaces the environment variable `OCEANBLAST_GPH8`.
+* **Hardware Photos ([docs/39](docs/39_photographed_cartridge_hardware.md), [docs/122](docs/122_real_hardware_findings_and_accuracy.md)):**
+  * The SoC marking is `OCEAN-L-20`, not `OCEAN-L-2D`. README, startup banner and notes corrected, mainboard parts list added.
+  * READ ID of a 128 MiB image now returns `EC 79`. The check for 64 MiB came first, so these images were reported as 64 MiB.
+* **EEPROM Bus Speed (`src/memory/bus.cpp`, [docs/122](docs/122_real_hardware_findings_and_accuracy.md)):**
+  * EEPROM transfers now take as long as the I2C clock set by the game, about 0.92 ms per byte instead of 2.5 us. The black screen before the first logo of *Cuccioli Cerca Amici* lasts 1.5 s instead of 0.6 s; a console needs 1.7 s. Games that read or write saves wait accordingly.
+  * Console recordings confirm ratio `3` for *Spider-Man: Mysterio's Menace*.
+* **Lost and Wrong Saves (`src/main.cpp`, `src/core/cartridge_nvram.h`, [docs/49](docs/49_media_input_and_cartridge_language.md), [docs/121](docs/121_mame_driver_comparison.md)):**
+  * The cartridge language was written to EEPROM byte 0 at every start, also for games that keep save data there. *Cuccioli Cerca Amici* and *Rayman 3* deleted their saves because of this. The byte is now only written for video and combined cartridges, the MP3 player and unrecognized dumps.
+  * *Cuccioli Cerca Amici* starts with three empty save slots and asks for a name. Before, the slots had no names and everything was unlocked. An existing save in that nameless state is reset once, saves with a name are kept.
+  * Game saves are written within one second after the game changed them, through a temporary file. Before, they were written once at the end, and closing the launcher could end the game process before that.
+  * Linux: `--gui` now keeps saves automatically in `~/.local/share/oceanblast` (or `$XDG_DATA_HOME/oceanblast`). Before, all progress was lost without `--nvram`. `--no-nvram` turns it off.
+  * *Asteroids*, *Centipede*, *Missile Command* and *Super Breakout* on the combined cartridges no longer start with an unbeatable record of `FFFFFF`. Existing saves are repaired, real scores stay.
+* **Saved States, Fast Forward and Screenshots ([docs/123](docs/123_saves_states_and_screenshots.md)):**
+  * `F2` saves and `F3` loads the state of the running game, also from the File menu and with `--save-state` / `--load-state`. One state per cartridge. Verified on 13 cartridges: CPU, RAM, picture and EEPROM are identical to a run without interruption.
+  * Holding `Tab` runs the game as fast as possible, without sound.
+  * `F7` saves a PNG screenshot. The raw diagnostic files are only written with `--debug`.
+  * Short messages in the picture confirm these actions and report a game save that cannot be written.
+  * New menu entry **File → Open Saves and Screenshots Folder**. All new texts in 7 languages.
+* **Folder Names (`src/core/utf8_path.h`, `src/main.cpp`, `src/display/windows_input.h`):** Cartridges in folders with letters outside the system code page, for example Turkish or Japanese, can be opened and keep their saves.
+* **Stuck Keys (`src/display/launcher.h`):** Keys no longer stay pressed after switching to another window with Alt+Tab.
+* **Dumps Without Spare Bytes ([issue 2](https://github.com/Vashiel/OceanBlast/issues/2), `src/core/cartridge_settings.h`):**
+  * All 25 known cartridges are also recognized as dumps with 512-byte pages, for example *Rayman 3* with CRC32 `229b69d2`. They get the same settings as the full dumps.
+  * Unrecognized cartridges run at ratio `3` (60 MIPS) instead of `1` (20 MIPS).
+* **Validation:** Windows x64 (`20/20` portable + `13/13` JIT CTests), Windows x86 (`20/20`), Linux x64 (`13/13` JIT + `20/20` portable) and Linux ARM64 under `qemu-aarch64` (`20/20`) pass. A state saved on Windows x64 continues with identical CPU and RAM on Windows x86 and Linux x64.
+
 ## v0.4.3 — 2026-12-10 — Real-Hardware Accuracy: 24C08 EEPROM, 16 MB SDRAM & Calibrated Timing
 
 * **`24C08` 1 KB Per-Cartridge I2C EEPROM (`src/memory/i2c_eeprom.h`, `src/memory/bus.cpp`, `src/core/cartridge_nvram.h`, `src/display/launcher.h`, `src/main.cpp`):**

@@ -1,15 +1,21 @@
 #pragma once
+#include <array>
 #include <cstddef>
 #include <cstdint>
 
 namespace oceanblast {
 inline uint32_t cartridgeCrc32(const uint8_t* data, size_t size) {
+    static const auto table = [] {
+        std::array<uint32_t, 256> result{};
+        for (uint32_t i = 0; i < 256; ++i) {
+            result[i] = i;
+            for (unsigned bit = 0; bit < 8; ++bit)
+                result[i] = (result[i] >> 1) ^ (0xedb88320u & (0u - (result[i] & 1u)));
+        }
+        return result;
+    }();
     uint32_t crc = ~0u;
-    for (size_t i = 0; i < size; ++i) {
-        crc ^= data[i];
-        for (unsigned bit = 0; bit < 8; ++bit)
-            crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
-    }
+    for (size_t i = 0; i < size; ++i) crc = table[(crc ^ data[i]) & 255] ^ (crc >> 8);
     return ~crc;
 }
 

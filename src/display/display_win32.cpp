@@ -41,6 +41,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 static_cast<uint32_t>(wParam),
                 lParam > 0 ? static_cast<uint32_t>(lParam) : 180u);
             return 0;
+        } else if (msg == WM_APP + 3) {
+            (wParam ? g_currentDisplay->loadState : g_currentDisplay->saveState) = true;
+            return 0;
         } else if (msg == WM_KILLFOCUS) {
             g_currentDisplay->mouseButton(0, 0, false);
             g_currentDisplay->releaseButtons();
@@ -78,6 +81,10 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             }
             uint32_t mask = g_currentDisplay->mapConfiguredKeyboardKey(static_cast<unsigned>(wParam));
             switch (wParam) {
+                // A game button assigned to one of these keys in the settings goes first.
+                case VK_F2: if (mask) break; if (isDown && !(lParam & (1L << 30))) g_currentDisplay->saveState = true; return 0;
+                case VK_F3: if (mask) break; if (isDown && !(lParam & (1L << 30))) g_currentDisplay->loadState = true; return 0;
+                case VK_TAB: if (mask) break; g_currentDisplay->fastForward = isDown; return 0;
                 case VK_F5: if (isDown && !(lParam & (1L << 30))) g_currentDisplay->paused = !g_currentDisplay->paused; return 0;
                 case VK_F6: if (isDown) { g_currentDisplay->paused = true; g_currentDisplay->singleStep = true; } return 0;
                 case VK_F7: if (isDown) g_currentDisplay->snapshot = true; return 0;
@@ -400,6 +407,7 @@ void Display::updateFrameData(const uint8_t* src, bool is16bpp, size_t stride, u
     m_pixels.resize(LCD_WIDTH * sourceHeight);
     static_cast<BITMAPINFO*>(m_bitmapInfo)->bmiHeader.biHeight = -static_cast<LONG>(sourceHeight);
     decodeFramebuffer(src, m_pixels.data(), is16bpp, stride, LCD_WIDTH, sourceHeight);
+    drawMessage();
 
     if (m_presenter && !usesSyncedPresentation()) {
         std::cout << "[Display] DXGI presentation failed; using GDI fallback.\n";

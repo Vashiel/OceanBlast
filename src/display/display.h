@@ -3,6 +3,8 @@
 
 #include <cstdint>
 #include "core/button_pulses.h"
+#include "display/screen_message.h"
+#include <chrono>
 #include <string>
 #include <vector>
 #include <deque>
@@ -42,7 +44,8 @@ public:
     void processEvents();
     void updateFrame(const uint8_t* sdram, uint32_t fbPhysAddr, bool is16bpp = true, size_t stride = 0, unsigned sourceHeight = LCD_HEIGHT);
     void updateFrameData(const uint8_t* source, bool is16bpp, size_t stride, unsigned sourceHeight);
-    const std::vector<uint32_t>& framePixels() const { return m_pixels; }
+    // The decoded picture without a screen message.
+    const std::vector<uint32_t>& framePixels() const { return m_messageShown ? m_cleanPixels : m_pixels; }
     unsigned frameSourceHeight() const { return m_sourceHeight; }
     void renderToDc(void* targetHdc);
     void configureWindow(bool skin, bool fullscreen = false) { m_skinEnabled = skin; m_startFullscreen = fullscreen; }
@@ -72,6 +75,21 @@ public:
     bool paused = false;
     bool singleStep = false;
     bool snapshot = false;
+    bool saveState = false, loadState = false;
+    bool fastForward = false; // While the key is held.
+
+    // Short notice over the picture. The text is a literal in capital letters.
+    void showMessage(const char* text, unsigned milliseconds = 2000) {
+        m_messageEnd = std::chrono::steady_clock::now() + std::chrono::milliseconds(milliseconds);
+        if (m_message != text) { m_message = text; m_messageChanged = true; }
+    }
+    // True once after a notice appeared or expired: draw the same picture again.
+    bool messageNeedsRedraw() {
+        if (m_message && std::chrono::steady_clock::now() >= m_messageEnd) { m_message = nullptr; m_messageChanged = true; }
+        const bool changed = m_messageChanged;
+        m_messageChanged = false;
+        return changed;
+    }
 
     uint32_t getButtonMask() const { return m_buttonMask; }
     void setButtonState(uint32_t mask, bool down) {
@@ -86,6 +104,7 @@ public:
     }
     void synchronizeButtons() { m_buttonTransitions.clear(); m_guestButtonMask = m_buttonMask; }
     void releaseButtons() {
+        fastForward = false;
         m_keyboardButtons.fill(0); m_mouseMask = 0; m_gamepadMask = 0; m_pulses.clear();
         if (m_buttonMask) { m_buttonMask = 0; m_buttonTransitions.push_back(0); }
     }
@@ -126,6 +145,16 @@ private:
     void* m_presenter = nullptr;
     bool m_gdiOnly = false;
     std::vector<uint32_t> m_pixels; // 240x160 32-bit XRGB
+    std::vector<uint32_t> m_cleanPixels;
+    const char* m_message = nullptr;
+    std::chrono::steady_clock::time_point m_messageEnd{};
+    bool m_messageChanged = false, m_messageShown = false;
+    void drawMessage() {
+        m_messageShown = m_message != nullptr;
+        if (!m_messageShown) return;
+        m_cleanPixels = m_pixels;
+        drawScreenMessage(m_pixels.data(), LCD_WIDTH, static_cast<int>(m_sourceHeight), m_message);
+    }
 };
 
 } // namespace oceanblast

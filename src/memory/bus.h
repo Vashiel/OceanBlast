@@ -6,6 +6,7 @@
 #include "clock_tree.h"
 #include "usb_ohci.h"
 #include "../display/frame_latch.h"
+#include "../core/state_stream.h"
 #include <vector>
 #include <string>
 #include <functional>
@@ -23,6 +24,8 @@ public:
 
     void reset();
     void setI2cLogging(bool enabled) { i2cLogging = enabled; }
+    // The guest kernel samples the TV adapter only while it boots.
+    void setTvAdapter(bool connected) { tvAdapter = connected; }
     void setMmioProfiling(bool enabled) { mmioProfiling = enabled; }
     bool saveMmioProfile(const std::string& path) const;
     struct MmioAccesses { uint64_t reads = 0, writes = 0; };
@@ -35,6 +38,11 @@ public:
     bool loadEeprom(const std::string& path);
     bool attachUsbStorage(const std::string& path) { usbHostEnabled = usbHost.attach(path); return usbHostEnabled; }
     bool saveEeprom(const std::string& path) const;
+    const std::array<u8, I2cEeprom::kSize>& getEeprom() const { return eeprom.contents(); }
+    // Saves or restores everything the guest can observe. The cartridge is read-only
+    // and stays; USB storage is not covered.
+    void transferState(StateStream& stream);
+    bool hasUsbStorage() const { return usbHostEnabled; }
     void setEepromByte(size_t offset, u8 value) { eeprom.setByte(offset, value); }
     u8 getEepromByte(size_t offset) const { return eeprom.getByte(offset); }
 
@@ -458,6 +466,7 @@ private:
     bool i2cAddressPhase = false;
     I2cEeprom eeprom;
     void completeI2cByte();
+    size_t i2cByteTicks(u32 iiccon) const;
 
     // S3C2410 PWM Timer 4 State
     Timer4 timer4;
@@ -479,6 +488,7 @@ private:
     std::vector<int16_t> dma2PcmPending;
     uint64_t dma2RedundantEnables = 0;
     bool wadeTitleBlit = false;
+    bool tvAdapter = false;
     size_t dma2NextAudioTimer = 0;
     void startDma2Transfer();
     size_t dma2ReloadWindow = 0;

@@ -40,6 +40,11 @@ public:
             ready_ = true; ++completed_; covered_ = 0; waitingForOrigin_ = true;
         }
     }
+    // Show a frame that was already complete, for example from a restored state.
+    void adopt(const uint8_t* source) {
+        std::copy(source, source + image_.size(), image_.begin());
+        ready_ = !image_.empty(); covered_ = 0; waitingForOrigin_ = true;
+    }
     const uint8_t* data() const { return image_.data(); }
     size_t size() const { return image_.size(); }
     size_t covered() const { return covered_; }

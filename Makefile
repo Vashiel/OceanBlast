@@ -28,6 +28,11 @@ HEADERS = src/core/types.h \
           src/core/cartridge_language.h \
           src/core/cartridge_nvram.h \
           src/core/button_pulses.h \
+          src/core/state_stream.h \
+          src/core/save_state.h \
+          src/core/png_writer.h \
+          src/core/utf8_path.h \
+          src/core/version.h \
           src/core/mp3_storage.h \
           src/cpu/arm920t.h \
           src/cpu/arm920t_cycles.h \
@@ -45,6 +50,7 @@ HEADERS = src/core/types.h \
           src/cartridge/cart_parser.h \
           src/display/display.h \
           src/display/framebuffer.h \
+          src/display/screen_message.h \
           src/display/frame_latch.h \
           src/display/display_profile.h \
           src/display/presenter_win32.h \
@@ -84,6 +90,7 @@ $(TARGET): $(OBJS) $(RES_OBJ)
 test: build/frame_latch.exe build/emulation_timing.exe build/cpu_regression.exe build/input_test.exe build/audio_resampler.exe build/uart_interrupt.exe build/i2c_eeprom.exe build/framebuffer.exe build/timer4.exe build/audio_clock.exe build/dma_audio_stream.exe
 	./build/mmu_translation.exe
 	./build/machine.exe
+	./build/save_state.exe
 	./build/execution_boundary.exe
 	./build/translation_frontend.exe
 	./build/mp3_storage.exe
@@ -145,7 +152,11 @@ clean:
 
 .PHONY: all clean test
 
-test: build/usb_storage.exe
+test: build/usb_storage.exe build/save_state.exe
+
+build/save_state.exe: tests/save_state.cpp src/cpu/arm920t.cpp src/memory/bus.cpp $(HEADERS)
+	@mkdir -p build
+	$(CXX) $(CXXFLAGS) -o $@ $(filter %.cpp,$^)
 
 test: build/mp3_storage.exe
 

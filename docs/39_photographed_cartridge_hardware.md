@@ -6,33 +6,40 @@ Three supplied photographs show cartridge boards; a fourth shows the right-hand 
 
 | Photograph | Direct observations | Identification limits |
 | --- | --- | --- |
-| A | U1 marked `SAMSUNG`, `K9F1G08U0M`, `PCB0`; `0003.38-3L-PCB1` board marking; Grey Innovation branding; populated J2 USB connector; U2 footprint unpopulated on the visible side | Provisionally MP3-player module; exact model and advertised capacity unconfirmed |
-| B | Same readable board-family marking; Hawkeye Global branding; U1 marked `Mask Memory`; populated eight-pin U2 with a marking consistent with `24C08AN`; J2 connector footprint unpopulated | Provisionally Gormiti; exact U1 ordering code unreadable |
-| C | Same readable board-family marking; Grey Innovation branding; U1 marked `Mask Memory`; populated eight-pin U2; J2 connector footprint unpopulated | Provisionally SpongeBob plus five Atari games; exact U1/U2 ordering codes unconfirmed |
-| D | Partial console board with display, button assembly, wire harness, inductors, diodes and capacitors; eight-pin IC near U4 marked `34063`; a coil appears detached or damaged | Consistent with a power-converter region; insufficient view to identify the CPU, RAM, audio codec, clock routing or complete circuit |
+| A | U1 marked `SAMSUNG 601`, `K9T1G08U0M`, `PCB0`, lot `UHL636BA`; Grey Innovation branding; date code `0547`; populated J2 mini-USB connector; the eight-pin footprint U4 is empty | Provisionally MP3-player module; exact model and advertised capacity unconfirmed |
+| B | Memory marked `SanDisk`, `11?51-01` (third digit unclear), `4725864`, `0726`, `S2069A 1290211`; U4 marked `ATMEL 714`, `24C08AN`, `SU27 D`; Hawkeye Global branding; date code `0728`; J2 footprint empty | Provisionally Gormiti |
+| C | Memory marked `Matrix Memory`, `11270-01`, `4547584`, `0547`, `S2012A 1080625`; U4 marked `ATMEL 542`, `24C08AN`, `SU27 D`; Grey Innovation branding; date code `0547`; J2 footprint empty | Provisionally SpongeBob plus five Atari games |
+| D | Partial console board with display, button assembly, wire harness, inductors, diodes and capacitors; eight-pin IC near U4 marked `34063`; a coil appears detached or damaged | Power-converter region; the complete board is described in [real-hardware findings](122_real_hardware_findings_and_accuracy.md) |
+
+All three cartridge boards are marked `0003.38-3L-PCB1` and have 32 contacts on the visible side. The board has two overlapping memory footprints: the wide U1 footprint, used by the Samsung part in A, and a narrower one, used by the parts in B and C. U2 is an empty five-pin footprint on all three.
+
+> **Correction (2026-12-27):** Earlier versions read U1 in photograph A as `K9F1G08U0M`, a large-page part, read the memory in B and C as `Mask Memory`, and called the EEPROM U2. Enlarged photographs show `K9T1G08U0M`, `Matrix Memory` and `SanDisk`, and U4.
 
 The populated and unpopulated footprints establish board assembly differences. An absent component on the photographed side does not establish the absence of equivalent storage elsewhere in the cartridge or console. Branding and printed numbers are observations, not a complete revision chronology.
 
-## Samsung Large-page NAND
+## Cartridge Memory
 
-Samsung's [K9F1GXXX0M manufacturer datasheet](https://dtsheet.com/doc/304494/samsung-k9f1g08q0m-pcb0), including `K9F1G08U0M-PCB0`, specifies an 8-bit NAND device with 128 MiB data capacity, 2,048 data bytes plus 64 spare bytes per page, and 64 pages per erase block. A full device therefore contains:
+**Samsung `K9T1G08U0M` (A):** An indexed excerpt of Samsung's preliminary datasheet gives 128M x 8 bits, organized as (512 + 16) bytes x 262,144 pages. This is small-page NAND:
 
 | Representation | Size |
 | --- | ---: |
 | Data only | 134,217,728 bytes |
 | Data and spare area | 138,412,032 bytes |
-| Physical page | 2,112 bytes |
-| Erase block, data only | 131,072 bytes |
+| Physical page | 528 bytes |
 
-This is evidence that the photographed cartridge hardware includes large-page NAND. It does not establish the geometry of any unpaired dump or the capacity of every MP3-player cartridge. The unverified `Mask Memory` components must not be assigned this Samsung geometry merely because they occupy a related board layout.
+The complete datasheet was not available, so the READ ID bytes and the block size are not verified. The photographs therefore give no evidence of large-page NAND in any cartridge.
 
-OceanBlast currently interprets cartridge data as 512-byte data pages, optionally with 16-byte OOB, and synthesizes Toshiba-family IDs. It does not implement this photographed Samsung device's native large-page command/address behavior. File-size divisibility cannot identify the geometry: 2,112 is also four times 528. A large-page raw image can therefore pass the current size test while being interpreted incorrectly. Supporting this device requires explicit, verified geometry, matching ID responses, command/address sequencing, spare-area handling and boot behavior; changing the page-size constant alone is insufficient.
+The recognized MP3-player firmware dump has 17,301,504 bytes, which is 32,768 pages of 528 bytes or 16 MiB of data. If it comes from a module like the one in A, it covers only one eighth of this chip. The pairing is not confirmed.
+
+**Matrix and SanDisk parts (B, C):** Matrix Semiconductor made one-time programmable 3-D memory. [SanDisk completed the purchase of the company in January 2006](https://www.sec.gov/Archives/edgar/data/0001000180/000095013406015727/f22399e10vq.htm), which fits the date codes: `Matrix Memory` in 2005 and `SanDisk` in 2007 at the same board position. The capacity and the READ ID response of these parts are unknown.
+
+OceanBlast interprets cartridge data as 512-byte data pages, optionally with 16-byte OOB, and synthesizes Toshiba-family IDs for 16, 32 and 64 MiB images. That matches the page size of all tested dumps. The IDs of the real parts still need a READ ID capture.
 
 ## Cartridge EEPROM
 
-Photograph B's U2 marking is consistent with an Atmel `24C08AN`, which belongs to the 8-Kbit serial EEPROM family. The [Atmel AT24C02A/04A/08A/16A datasheet](https://ww1.microchip.com/downloads/en/DeviceDoc/doc0976.pdf) specifies 1,024 bytes for the 24C08A and bank-select bits in the I2C address. The suffix reading remains a photographic identification, not an electrical measurement.
+U4 in photographs B and C is an Atmel `24C08AN`, which belongs to the 8-Kbit serial EEPROM family. The [Atmel AT24C02A/04A/08A/16A datasheet](https://ww1.microchip.com/downloads/en/DeviceDoc/doc0976.pdf) specifies 1,024 bytes for the 24C08A and bank-select bits in the I2C address. This is a photographic identification, not an electrical measurement. The MP3-player module in A has no EEPROM on the visible side.
 
-The existing [EEPROM model](16_i2c_eeprom_and_player_startup.md) exposes 2,048 bytes through the guest-supported 24C16 probe path. That behavior restored tested startup sequences; it is not proof that every physical cartridge has a 24C16. Cartridge-local EEPROM and console device settings may require distinct models. Verify wiring, slave-address behavior, capacity and the guest-selected probe path before altering the currently working default.
+The existing [EEPROM model](16_i2c_eeprom_and_player_startup.md) first exposed 2,048 bytes through the guest-supported 24C16 probe path. Since v0.4.3 it models the 1,024-byte 24C08 ([real-hardware findings](122_real_hardware_findings_and_accuracy.md)). Cartridge-local EEPROM and console device settings may require distinct models.
 
 ## Preservation and Further Verification
 

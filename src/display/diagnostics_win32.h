@@ -1,6 +1,7 @@
 #pragma once
 #ifdef _WIN32
 
+#include "core/version.h"
 #include "windows_input.h"
 #include <windows.h>
 #include <commdlg.h>
@@ -518,11 +519,11 @@ inline DiagnosticBundle collectDiagnostics(const std::wstring& appFolder,
 
     const char* archBuild =
 #if defined(_WIN64) && defined(OCEANBLAST_WITH_JIT)
-        "v0.4.3 (Windows x64 JIT)";
+        "v" OCEANBLAST_VERSION " (Windows x64 JIT)";
 #elif defined(_WIN64)
-        "v0.4.3 (Windows x64 Interpreter)";
+        "v" OCEANBLAST_VERSION " (Windows x64 Interpreter)";
 #else
-        "v0.4.3 (Windows x86 Interpreter)";
+        "v" OCEANBLAST_VERSION " (Windows x86 Interpreter)";
 #endif
 
     const std::wstring romNameW = !activeRomPath.empty()
@@ -709,7 +710,7 @@ inline bool uploadToPasteRs(const std::string& payload, std::string& outUrl, std
         ? payload.substr(0, kMaxUploadBytes) + "\n[... truncated for paste.rs upload ...]\n"
         : payload;
 
-    HINTERNET hSession = pOpen(L"OceanBlast/0.4.3", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+    HINTERNET hSession = pOpen(L"OceanBlast/" OCEANBLAST_VERSION, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSession) {
         FreeLibrary(winhttp);

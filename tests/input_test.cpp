@@ -187,6 +187,16 @@ int main() {
     input.keyboardButton('K',BTN_A,false);
     if(input.getButtonMask()!=0) return 1;
     std::cout << "PASS: Releasing one keyboard alias does not release another held alias\n";
+    // GPH8 as an input follows the TV adapter, also after the guest wrote a 1 to GPHDAT.
+    bus.write32(0x56000074, 0x7FF);
+    bus.write32(0x56000070, 0x00000);
+    if (!(bus.read32(0x56000074) & 0x100)) return 1;
+    bus.setTvAdapter(true);
+    if (bus.read32(0x56000074) != 0x6FF) return 1;
+    bus.write32(0x56000070, 0x10000); // GPH8 output: the latch is visible again.
+    if (bus.read32(0x56000074) != 0x7FF) return 1;
+    bus.setTvAdapter(false);
+    std::cout << "PASS: GPH8 input senses the TV adapter independently of the output latch\n";
     std::cout << "\nKeypad, GPIO and input-transition tests PASSED!" << std::endl;
     return 0;
 }

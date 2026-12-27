@@ -1,4 +1,5 @@
 #pragma once
+#include "cartridge_settings.h"
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -13,7 +14,25 @@ inline constexpr size_t kLegacyCartridgeNvramSize = 2048;
 
 inline void migrateCartridgeSettings(std::array<uint8_t, kCartridgeNvramSize>& image, uint64_t size, uint32_t crc) {
     // An unsupported difficulty leaves Chefs' player health uninitialized.
-    if (size==17301504 && crc==0x93209877u && image[4]>2) image[4]=1;
+    const auto* cartridge=identifyCartridge(size,crc);
+    if (cartridge && cartridge->crc==0x93209877u && image[4]>2) image[4]=1;
+}
+// An erased chip passes the XOR check of Cuccioli Cerca Amici: nameless slots, everything unlocked.
+// Start with the three empty slots ("Vuoto") that the game itself writes when it deletes a save.
+template <class Board> void initializeCuccioliSave(Board& board) {
+    static constexpr uint8_t emptySlots[16]={0xd6,'u','o','t','o',0xd6,'u','o','t','o',0xd6,'u','o','t','o',0xd7};
+    for (size_t i=1;i<15;++i) if ((board.getEepromByte(i)&0x7f)!=0x7f) return;
+    for (size_t i=0;i<16;++i) board.setEepromByte(i,emptySlots[i]);
+}
+// The Atari games read an erased chip as a record of FFFFFF that nobody can beat, and zeros as no record.
+// Real scores are kept: only three or more erased bytes in a row are cleared, the size of one score.
+template <class Board> void initializeAtariSave(Board& board) {
+    for (size_t start=0;start<kCartridgeNvramSize;) {
+        size_t end=start;
+        while (end<kCartridgeNvramSize && board.getEepromByte(end)==0xff) ++end;
+        if (end-start>=3) for (size_t i=start;i<end;++i) board.setEepromByte(i,0);
+        start=end+1;
+    }
 }
 // Separate cartridge-owned bytes while preserving the legacy board image.
 inline std::filesystem::path prepareCartridgeNvram(const std::filesystem::path& folder,

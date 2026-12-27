@@ -1,4 +1,5 @@
 #include "bus.h"
+#include "../core/utf8_path.h"
 #include <iostream>
 #include <fstream>
 #include <cstring>
@@ -36,7 +37,7 @@ bool Bus::saveMmioProfile(const std::string& path) const {
 }
 
 bool Bus::loadEeprom(const std::string& path) {
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    std::ifstream file(utf8Path(path), std::ios::binary | std::ios::ate);
     if (!file) return false;
     const auto fileSize = file.tellg();
     if (fileSize != std::streampos(I2cEeprom::kSize) &&
@@ -51,11 +52,44 @@ bool Bus::loadEeprom(const std::string& path) {
 }
 
 bool Bus::saveEeprom(const std::string& path) const {
-    std::ofstream file(path, std::ios::binary);
+    // Replace the old save only after the new one is complete on disk.
+    const auto target = utf8Path(path);
+    auto temporary = target; temporary += ".tmp";
     const auto& image = eeprom.contents();
+    std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
     file.write(reinterpret_cast<const char*>(image.data()), image.size());
-    file.flush();
-    return static_cast<bool>(file);
+    file.close();
+    if (!file) return false;
+    std::error_code error;
+    std::filesystem::rename(temporary, target, error);
+    return !error;
+}
+
+void Bus::transferState(StateStream& stream) {
+    stream.values(lastFault, lastFaultAddr, buttonMask, regTcon, regIntmsk, regSrcpnd, uart0TxLevelActive, regIntpnd,
+                  nfconf, nfcmd, nfstat, nandAddrCycle, nandColAddr, nandPageAddr, nandByteOffset, nandReadActive, nandReadSpare,
+                  adcPending, i2cPending, i2cAddressPhase, eeprom, timer4, clocks,
+                  dma2Active, dma2ReloadPending, dma2Paused, dma2Src, dma2Count, dma2Dst, dma2ItemSize,
+                  dma2SrcFixed, dma2DstFixed, dma2EmittedBytes, dma2GuardBase, dma2GuardSize, tvAdapter,
+                  mmioRegs, unmappedMmioReg, iisConWritten, iisModWritten, iisPsrWritten);
+    stream.counts(adcTimer, i2cTimer, dma2Timer, dma2Period, dma2NextAudioTimer, dma2ReloadWindow);
+    stream.bytes(steppingstone.data(), steppingstone.size());
+    stream.bytes(sdram.data(), sdram.size());
+    if (!stream.loading()) return;
+    // State files are shared between players: values that index RAM must stay in range.
+    if (dma2ItemSize != 2 && dma2ItemSize != 4) dma2ItemSize = 1;
+    dma2Count -= dma2Count % dma2ItemSize;
+    dma2EmittedBytes = std::min(dma2EmittedBytes, dma2Count);
+    if (dma2Active) {
+        dma2Period = std::max<decltype(dma2Period)>(dma2Period, 1);
+        dma2Timer = std::min(dma2Timer, dma2Period);
+    }
+    dma2PcmPending.clear();
+    instructionPage = UINT32_MAX;
+    ++mappingGeneration;
+    invalidateCodeEpoch();
+    refreshHostFrameCapture();
+    if (hostFrameSize) hostFrameCapture.adopt(sdramPtr + (hostFrameBase - ADDR_SDRAM_BASE));
 }
 
 void Bus::reset() {
@@ -127,7 +161,7 @@ void Bus::reset() {
 
 bool Bus::loadCartridge(const std::string& path) {
     invalidateCodeEpoch();
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    std::ifstream file(utf8Path(path), std::ios::binary | std::ios::ate);
     if (!file.is_open()) {
         std::cerr << "[Bus] Error: Could not open cartridge file: " << path << std::endl;
         return false;
@@ -392,15 +426,15 @@ u8 Bus::readNandByte() {
         u8 id3   = 0x00;
         u8 id4   = 0xFF;
 
-        if (cartNand.size() > 65 * 1024 * 1024) {
-            devId = 0x76; // 64 MB (e.g. Cuccioli)
-        } else if (cartNand.size() > 30 * 1024 * 1024) {
-            devId = 0x75; // 32 MB (e.g. Gormiti)
-        } else if (cartNand.size() > 100 * 1024 * 1024) {
+        if (cartNand.size() > 100 * 1024 * 1024) {
             mfrId = 0xEC;
             devId = 0x79;
             id3   = 0xA5;
             id4   = 0xC0;
+        } else if (cartNand.size() > 65 * 1024 * 1024) {
+            devId = 0x76; // 64 MB (e.g. Cuccioli)
+        } else if (cartNand.size() > 30 * 1024 * 1024) {
+            devId = 0x75; // 32 MB (e.g. Gormiti)
         }
 
         u8 ret = 0xFF;
@@ -659,11 +693,8 @@ u32 Bus::readMmio(u32 addr, bool guestAccess) {
         }
         case 0x56000074: { // GPHDAT: input pins read the external level, not the written latch
             u32 value = getMmioReg(0x56000074);
-            // GPH8 is the TV-out sense input. With no TV-out adapter attached the pull-up
-            // enabled by s3c2410fb_probe holds it high, selecting the handheld 12-bpp LCD mode.
-            // OCEANBLAST_GPH8=0 forces the low (TV-out) level for diagnostics.
-            static const bool gph8High = [] { const char* v = std::getenv("OCEANBLAST_GPH8"); return !(v && v[0] == '0'); }();
-            if (gph8High && ((getMmioReg(0x56000070) >> 16) & 3) == 0) value |= 0x100;
+            // GPH8 senses the TV adapter: it pulls the pin low, otherwise the pull-up holds it high.
+            if (((getMmioReg(0x56000070) >> 16) & 3) == 0) value = tvAdapter ? value & ~0x100u : value | 0x100u;
             return value;
         }
         case 0x560000A4: return getMmioReg(0x560000A4); // EINTMASK
@@ -746,7 +777,7 @@ void Bus::writeMmio(u32 addr, u32 val) {
         case 0x54000000: // IICCON
             if ((getMmioReg(0x54000000) & 0x10) && !(val & 0x10) && (getMmioReg(0x54000004) & 0x20)) {
                 i2cPending = true;
-                i2cTimer = 50;
+                i2cTimer = i2cByteTicks(val);
             }
             mmioReg(0x54000000) = val;
             return;
@@ -755,7 +786,7 @@ void Bus::writeMmio(u32 addr, u32 val) {
             if ((val & 0x30) == 0x30) { // START or repeated START.
                 i2cAddressPhase = true;
                 i2cPending = true;
-                i2cTimer = 50; // Complete transfer in 50 cycles
+                i2cTimer = i2cByteTicks(getMmioReg(0x54000000));
             } else {
                 eeprom.stop();
                 i2cPending = false;
@@ -1094,6 +1125,12 @@ void Bus::tickAdcI2c(size_t cycles) {
             i2cTimer -= cycles;
         }
     }
+}
+
+// Eight data bits and the acknowledge bit at the bus clock programmed in IICCON.
+size_t Bus::i2cByteTicks(u32 iiccon) const {
+    const uint64_t divider = ((iiccon & 0x40) ? 512u : 16u) * ((iiccon & 0x0f) + 1u);
+    return static_cast<size_t>(9 * divider * 20000000ull / getPeripheralClock());
 }
 
 void Bus::completeI2cByte() {

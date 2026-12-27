@@ -38,13 +38,13 @@ public:
     }
     uint8_t read() {
         if (!selected || !reading) return 0xff;
-        const auto value = bytes[pointer];
+        const auto value = bytes[pointer & 0x3ff]; // A loaded state can hold any pointer.
         pointer = (pointer + 1) & 0x3ff;
         return value;
     }
     void stop() {
         for (unsigned i = 0; i < 16; ++i)
-            if (dirty & (1u << i)) bytes[pageBase + i] = staged[i];
+            if (dirty & (1u << i)) bytes[(pageBase + i) & 0x3ff] = staged[i];
         dirty = 0;
         selected = false;
     }

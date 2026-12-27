@@ -14,11 +14,11 @@ The **digiBLAST** is a 32-bit handheld multimedia console released in Europe in 
 | **Main SoC** | Samsung **OCEAN-L-20** (Application processor based on Samsung S3C2410 family) |
 | **CPU Core** | **ARM920T** (ARMv4T architecture, 32-bit ARM + 16-bit Thumb) |
 | **CPU Clock** | ~133 MHz - 200 MHz |
-| **System RAM** | **32 MB SDRAM** (mapped at `0x30000000 - 0x31FFFFFF`) |
-| **Display** | 2.7-inch Color TFT LCD (4096 colors / 16-bit color mode) |
+| **System RAM** | **16 MB SDRAM**, 2 x `K4S641632H` (mapped at `0x30000000 - 0x30FFFFFF`) |
+| **Display** | 2.7-inch color STN LCD, 240x160 (4096 colors) |
 | **Display Resolution** | 160x120 / 320x240 pixels |
-| **Audio** | Integrated Stereo DAC, IIS / PWM sound output, built-in speaker, 3.5mm headphone jack |
-| **Cartridge Media** | Proprietary removable memory cartridges; tested small-page NAND dumps and photographed Samsung 128 MiB large-page NAND; other photographed memory parts remain unidentified |
+| **Audio** | Cirrus Logic CS43L43 stereo codec on IIS, built-in speaker, 3.5mm headphone jack |
+| **Cartridge Media** | Proprietary removable memory cartridges; tested small-page NAND dumps; photographed Samsung 128 MiB small-page NAND and Matrix / SanDisk one-time programmable memory |
 | **Software Platform** | Embedded Linux kernel (`vmlinux`) loaded from cartridge NAND |
 | **Add-On Modules** | 1.3 MP Digital Camera module, 256 MB MP3 Music Player module, TV-Out cable |
 | **Power** | 4x AA Batteries or 6V DC AC Adapter |
@@ -38,7 +38,7 @@ The **digiBLAST** is a 32-bit handheld multimedia console released in Europe in 
 
 ## 3. Cartridge NAND-Flash Subsystem
 
-Tested cartridge dumps use **NAND Flash memory**. [Cartridge photographs](39_photographed_cartridge_hardware.md) additionally establish Samsung large-page NAND and boards with other, incompletely identified memory parts:
+Tested cartridge dumps use **NAND Flash memory**. [Cartridge photographs](39_photographed_cartridge_hardware.md) additionally show a Samsung `K9T1G08U0M` and Matrix / SanDisk memory parts:
 * Cartridge signals are interfaced through the Samsung S3C/OCEAN NAND flash controller.
 * Standard NAND commands (`0x00` Read, `0x90` Read ID, `0x30` Read Confirm).
 * The cartridge contains a master boot record (MBR) and a compressed Linux kernel/filesystem image that boots into RAM on startup.

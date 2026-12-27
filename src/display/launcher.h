@@ -68,7 +68,10 @@ enum {
     ManageMp3Storage = 240,
     ExportDiagZip = 241,
     ExportDiagTxt = 242,
-    UploadDiagPaste = 243
+    UploadDiagPaste = 243,
+    SaveStateCmd = 244,
+    LoadStateCmd = 245,
+    OpenDataFolderCmd = 246
 };
 
 struct UiText {
@@ -80,6 +83,9 @@ struct UiText {
     const wchar_t* menuRestartRom;
     const wchar_t* menuStopRom;
     const wchar_t* menuExit;
+    const wchar_t* menuSaveState;
+    const wchar_t* menuLoadState;
+    const wchar_t* menuOpenDataFolder;
     const wchar_t* menuPlayPause;
     const wchar_t* menuStopMedia;
     const wchar_t* menuPrevTrack;
@@ -137,6 +143,7 @@ struct UiText {
     const wchar_t* aspectRatios[3];
     const wchar_t* integerScaleCheck;
     const wchar_t* smoothScaleCheck;
+    const wchar_t* tvOutCheck;
     const wchar_t* scaleFactorLabel;
     const wchar_t* scaleFactors[3];
     const wchar_t* decoderLabel;
@@ -168,6 +175,7 @@ static constexpr UiText kUiText[7]{
         {L"Folders & System", L"Controls", L"Sound", L"Video", L"Timing & Diagnostics", L"Hotkeys & Help"},
         L"File", L"Playback", L"Settings",
         L"Load ROM...\tCtrl+O", L"Restart Game\tCtrl+R", L"Stop Game", L"Exit",
+        L"Save State\tF2", L"Load State\tF3", L"Open Saves and Screenshots Folder",
         L"Play / Pause\tP / F10",
         L"Stop / Episode Menu\tBackspace / F9",
         L"|<< Previous / Rewind\tB / F8",
@@ -221,6 +229,7 @@ static constexpr UiText kUiText[7]{
         {L"Original digiBLAST proportions (3:2)", L"4:3", L"Stretch to window"},
         L"Integer pixel scaling (overrides aspect ratio)",
         L"Smooth image scaling (GDI Halftone)",
+        L"TV mode: connect TV adapter (some games run slower, restart with Ctrl+R)",
         L"Standalone scale factor (--gui)",
         {L"2× (480 × 320)", L"3× (720 × 480, Default)", L"4× (960 × 640)"},
         L"Display Decoder",
@@ -247,7 +256,8 @@ static constexpr UiText kUiText[7]{
         L"• Ctrl+O: Load ROM    ·    Ctrl+R: Restart game\n"
         L"• Drag ROM file into window: Launch game directly via drag & drop\n"
         L"• F11 or Alt+Enter: Toggle fullscreen    ·    Esc: Exit fullscreen / Stop\n"
-        L"• F5: Pause / Resume    ·    F6: Single CPU step    ·    F7: Save snapshot\n"
+        L"• F2: Save state    ·    F3: Load state    ·    Hold Tab: Fast forward\n"
+        L"• F5: Pause / Resume    ·    F6: Single CPU step    ·    F7: Screenshot\n"
         L"• Video Play/Pause: P / F10 / Space / Media Play\n"
         L"• Video Stop / Episode Menu: Backspace / F9 / Enter / Media Stop\n"
         L"• Video Previous / Rewind |<<: B / F8 / PageUp / , (hold to seek backward)\n"
@@ -259,6 +269,7 @@ static constexpr UiText kUiText[7]{
         {L"Ordner & System", L"Steuerung", L"Sound", L"Video", L"Timing & Diagnose", L"Kurztasten & Hilfe"},
         L"Datei", L"Wiedergabe", L"Einstellungen",
         L"ROM laden...\tStrg+O", L"Spiel neu starten\tStrg+R", L"Spiel stoppen", L"Beenden",
+        L"Zustand speichern\tF2", L"Zustand laden\tF3", L"Ordner für Spielstände und Bilder öffnen",
         L"Play / Pause\tP / F10",
         L"Stopp / Episoden-Menü\tRücktaste / F9",
         L"|<< Zurück / Rücklauf\tB / F8",
@@ -312,6 +323,7 @@ static constexpr UiText kUiText[7]{
         {L"Originale digiBLAST-Proportionen (3:2)", L"4:3", L"Fensterfüllend (gestreckt)"},
         L"Ganzzahlige Pixelskalierung (hat Vorrang vor Bildformat)",
         L"Weiche Bildskalierung (GDI Halftone)",
+        L"TV-Modus: TV-Adapter anschließen (manche Spiele laufen langsamer, Neustart mit Strg+R)",
         L"Stand-Alone-Skalierungsfaktor (--gui)",
         {L"2× (480 × 320)", L"3× (720 × 480, Standard)", L"4× (960 × 640)"},
         L"Display-Decoder",
@@ -338,7 +350,8 @@ static constexpr UiText kUiText[7]{
         L"• Strg+O: ROM laden    ·    Strg+R: Spiel neu starten\n"
         L"• ROM-Datei ins Fenster ziehen: Spiel direkt per Drag & Drop starten\n"
         L"• F11 oder Alt+Eingabe: Vollbild umschalten    ·    Esc: Vollbild verlassen / Stopp\n"
-        L"• F5: Pause / Weiter    ·    F6: Einzelner CPU-Schritt    ·    F7: Snapshot speichern\n"
+        L"• F2: Zustand speichern    ·    F3: Zustand laden    ·    Tab halten: Vorspulen\n"
+        L"• F5: Pause / Weiter    ·    F6: Einzelner CPU-Schritt    ·    F7: Bildschirmfoto\n"
         L"• Video Play/Pause: P / F10 / Leertaste / Media-Play\n"
         L"• Video Stopp / Episoden-Menü: Rücktaste (Backspace) / F9 / Eingabe / Media-Stopp\n"
         L"• Video Zurück / Rücklauf |<<: B / F8 / Bild-Auf / , (gedrückt halten zum Zurückspulen)\n"
@@ -350,6 +363,7 @@ static constexpr UiText kUiText[7]{
         {L"Carpetas y Sistema", L"Controles", L"Sonido", L"Vídeo", L"Tiempo y Diagnóstico", L"Atajos y Ayuda"},
         L"Archivo", L"Reproducción", L"Configuración",
         L"Cargar ROM...\tCtrl+O", L"Reiniciar juego\tCtrl+R", L"Detener juego", L"Salir",
+        L"Guardar estado\tF2", L"Cargar estado\tF3", L"Abrir carpeta de partidas y capturas",
         L"Reproducir / Pausa\tP / F10",
         L"Detener / Menú de episodios\tRetroceso / F9",
         L"|<< Anterior / Rebobinar\tB / F8",
@@ -403,6 +417,7 @@ static constexpr UiText kUiText[7]{
         {L"Proporciones originales digiBLAST (3:2)", L"4:3", L"Estirar a la ventana"},
         L"Escalado entero de píxeles (prioridad sobre relación de aspecto)",
         L"Escalado de imagen suave (GDI Halftone)",
+        L"Modo TV: conectar adaptador de TV (algunos juegos van más lentos, reiniciar con Ctrl+R)",
         L"Factor de escala independiente (--gui)",
         {L"2× (480 × 320)", L"3× (720 × 480, Predeterminado)", L"4× (960 × 640)"},
         L"Decodificador de pantalla",
@@ -429,7 +444,8 @@ static constexpr UiText kUiText[7]{
         L"• Ctrl+O: Cargar ROM    ·    Ctrl+R: Reiniciar juego\n"
         L"• Arrastrar archivo ROM a la ventana: Iniciar juego directamente\n"
         L"• F11 o Alt+Intro: Pantalla completa    ·    Esc: Salir / Detener\n"
-        L"• F5: Pausa / Continuar    ·    F6: Paso único de CPU    ·    F7: Guardar instantánea\n"
+        L"• F2: Guardar estado    ·    F3: Cargar estado    ·    Mantener Tab: Avance rápido\n"
+        L"• F5: Pausa / Continuar    ·    F6: Paso único de CPU    ·    F7: Captura de pantalla\n"
         L"• Vídeo Reproducir/Pausa: P / F10 / Espacio / Media Play\n"
         L"• Vídeo Detener / Menú de episodios: Retroceso / F9 / Intro / Media Stop\n"
         L"• Vídeo Anterior / Rebobinar |<<: B / F8 / RePág / , (mantener para retroceder)\n"
@@ -441,6 +457,7 @@ static constexpr UiText kUiText[7]{
         {L"Cartelle e Sistema", L"Controlli", L"Audio", L"Video", L"Timing e Diagnostica", L"Scorciatoie e Aiuto"},
         L"File", L"Riproduzione", L"Impostazioni",
         L"Carica ROM...\tCtrl+O", L"Riavvia gioco\tCtrl+R", L"Ferma gioco", L"Esci",
+        L"Salva stato\tF2", L"Carica stato\tF3", L"Apri cartella salvataggi e immagini",
         L"Play / Pausa\tP / F10",
         L"Stop / Menu episodi\tBackspace / F9",
         L"|<< Precedente / Riavvolgi\tB / F8",
@@ -494,6 +511,7 @@ static constexpr UiText kUiText[7]{
         {L"Proporzioni originali digiBLAST (3:2)", L"4:3", L"Adatta alla finestra"},
         L"Scala pixel intera (ha priorità sulle proporzioni)",
         L"Scala immagine morbida (GDI Halftone)",
+        L"Modalità TV: collega adattatore TV (alcuni giochi sono più lenti, riavvia con Ctrl+R)",
         L"Fattore di scala autonomo (--gui)",
         {L"2× (480 × 320)", L"3× (720 × 480, Predefinito)", L"4× (960 × 640)"},
         L"Decoder display",
@@ -520,7 +538,8 @@ static constexpr UiText kUiText[7]{
         L"• Ctrl+O: Carica ROM    ·    Ctrl+R: Riavvia gioco\n"
         L"• Trascina file ROM nella finestra: Avvia direttamente con drag & drop\n"
         L"• F11 o Alt+Invio: Schermo intero    ·    Esc: Esci / Stop\n"
-        L"• F5: Pausa / Riprendi    ·    F6: Singolo passo CPU    ·    F7: Salva snapshot\n"
+        L"• F2: Salva stato    ·    F3: Carica stato    ·    Tieni premuto Tab: Avanti veloce\n"
+        L"• F5: Pausa / Riprendi    ·    F6: Singolo passo CPU    ·    F7: Cattura schermata\n"
         L"• Video Play/Pausa: P / F10 / Spazio / Media Play\n"
         L"• Video Stop / Menu episodi: Backspace / F9 / Invio / Media Stop\n"
         L"• Video Precedente / Riavvolgi |<<: B / F8 / PagSu / , (tieni premuto per riavvolgere)\n"
@@ -532,6 +551,7 @@ static constexpr UiText kUiText[7]{
         {L"Mappen & Systeem", L"Besturing", L"Geluid", L"Video", L"Timing & Diagnose", L"Sneltoetsen & Hulp"},
         L"Bestand", L"Afspelen", L"Instellingen",
         L"ROM laden...\tCtrl+O", L"Spel herstarten\tCtrl+R", L"Spel stoppen", L"Afsluiten",
+        L"Toestand opslaan\tF2", L"Toestand laden\tF3", L"Map met saves en schermafbeeldingen openen",
         L"Afspelen / Pauze\tP / F10",
         L"Stop / Afleveringenmenu\tBackspace / F9",
         L"|<< Vorige / Terugspoelen\tB / F8",
@@ -585,6 +605,7 @@ static constexpr UiText kUiText[7]{
         {L"Originele digiBLAST-verhouding (3:2)", L"4:3", L"Uitrekken tot venster"},
         L"Gehele pixelschaling (heeft voorrang op beeldverhouding)",
         L"Vloeiende beeldschaling (GDI Halftone)",
+        L"Tv-modus: tv-adapter aansluiten (sommige spellen zijn trager, herstart met Ctrl+R)",
         L"Standalone schaalfactor (--gui)",
         {L"2× (480 × 320)", L"3× (720 × 480, Standaard)", L"4× (960 × 640)"},
         L"Display-decoder",
@@ -611,7 +632,8 @@ static constexpr UiText kUiText[7]{
         L"• Ctrl+O: ROM laden    ·    Ctrl+R: Spel herstarten\n"
         L"• Sleep ROM-bestand naar venster: Spel direct starten via drag & drop\n"
         L"• F11 of Alt+Enter: Volledig scherm    ·    Esc: Verlaten / Stop\n"
-        L"• F5: Pauze / Hervatten    ·    F6: Enkele CPU-stap    ·    F7: Snapshot opslaan\n"
+        L"• F2: Toestand opslaan    ·    F3: Toestand laden    ·    Tab ingedrukt houden: Vooruitspoelen\n"
+        L"• F5: Pauze / Hervatten    ·    F6: Enkele CPU-stap    ·    F7: Schermafbeelding\n"
         L"• Video Afspelen/Pauze: P / F10 / Spatie / Media Play\n"
         L"• Video Stop / Afleveringenmenu: Backspace / F9 / Enter / Media Stop\n"
         L"• Video Vorige / Terugspoelen |<<: B / F8 / PageUp / , (ingedrukt houden om te spoelen)\n"
@@ -623,6 +645,7 @@ static constexpr UiText kUiText[7]{
         {L"Dossiers & Système", L"Commandes", L"Son", L"Vidéo", L"Timing & Diagnostic", L"Raccourcis & Aide"},
         L"Fichier", L"Lecture", L"Paramètres",
         L"Charger une ROM...\tCtrl+O", L"Redémarrer le jeu\tCtrl+R", L"Arrêter le jeu", L"Quitter",
+        L"Enregistrer l'état\tF2", L"Charger l'état\tF3", L"Ouvrir le dossier des sauvegardes et captures",
         L"Lecture / Pause\tP / F10",
         L"Arrêt / Menu des épisodes\tRetour arrière / F9",
         L"|<< Précédent / Retour rapide\tB / F8",
@@ -676,6 +699,7 @@ static constexpr UiText kUiText[7]{
         {L"Proportions digiBLAST d'origine (3:2)", L"4:3", L"Étirer à la fenêtre"},
         L"Mise à l'échelle entière des pixels (prioritaire sur le format)",
         L"Mise à l'échelle douce de l'image (GDI Halftone)",
+        L"Mode TV : brancher l'adaptateur TV (certains jeux sont plus lents, relancer avec Ctrl+R)",
         L"Facteur d'échelle autonome (--gui)",
         {L"2× (480 × 320)", L"3× (720 × 480, Par défaut)", L"4× (960 × 640)"},
         L"Décodeur d'affichage",
@@ -702,7 +726,8 @@ static constexpr UiText kUiText[7]{
         L"• Ctrl+O : Charger une ROM    ·    Ctrl+R : Redémarrer le jeu\n"
         L"• Glisser un fichier ROM dans la fenêtre : Lancer directement par glisser-déposer\n"
         L"• F11 ou Alt+Entrée : Plein écran    ·    Échap : Quitter / Arrêt\n"
-        L"• F5 : Pause / Reprendre    ·    F6 : Pas CPU unique    ·    F7 : Enregistrer un instantané\n"
+        L"• F2 : Enregistrer l'état    ·    F3 : Charger l'état    ·    Maintenir Tab : Avance rapide\n"
+        L"• F5 : Pause / Reprendre    ·    F6 : Pas CPU unique    ·    F7 : Capture d'écran\n"
         L"• Vidéo Lecture/Pause : P / F10 / Espace / Media Play\n"
         L"• Vidéo Arrêt / Menu épisodes : Retour arrière / F9 / Entrée / Media Stop\n"
         L"• Vidéo Précédent / Retour rapide |<< : B / F8 / PagePréc / , (maintenir pour reculer)\n"
@@ -714,6 +739,7 @@ static constexpr UiText kUiText[7]{
         {L"Klasörler ve Sistem", L"Kontroller", L"Ses", L"Görüntü", L"Zamanlama ve Tanılama", L"Kısayollar ve Yardım"},
         L"Dosya", L"Oynatma", L"Ayarlar",
         L"ROM Yükle...\tCtrl+O", L"Oyunu Yeniden Başlat\tCtrl+R", L"Oyunu Durdur", L"Çıkış",
+        L"Durumu kaydet\tF2", L"Durumu yükle\tF3", L"Kayıt ve ekran görüntüsü klasörünü aç",
         L"Oynat / Duraklat\tP / F10",
         L"Durdur / Bölüm Menüsü\tBackspace / F9",
         L"|<< Önceki / Geri Sar\tB / F8",
@@ -767,6 +793,7 @@ static constexpr UiText kUiText[7]{
         {L"Orijinal digiBLAST oranları (3:2)", L"4:3", L"Pencereye sığdır (uzatılmış)"},
         L"Tam sayı piksel ölçekleme (en-boy oranından önceliklidir)",
         L"Yumuşak görüntü ölçekleme (GDI Halftone)",
+        L"TV modu: TV adaptörünü bağla (bazı oyunlar yavaşlar, Ctrl+R ile yeniden başlat)",
         L"Bağımsız ölçek faktörü (--gui)",
         {L"2× (480 × 320)", L"3× (720 × 480, Varsayılan)", L"4× (960 × 640)"},
         L"Ekran Kod Çözücü",
@@ -793,7 +820,8 @@ static constexpr UiText kUiText[7]{
         L"• Ctrl+O: ROM yükle    ·    Ctrl+R: Oyunu yeniden başlat\n"
         L"• ROM dosyasını pencereye sürükle: Sürükle ve bırak ile doğrudan başlat\n"
         L"• F11 veya Alt+Enter: Tam ekran    ·    Esc: Çıkış / Durdur\n"
-        L"• F5: Duraklat / Devam    ·    F6: Tek CPU adımı    ·    F7: Anlık görüntü kaydet\n"
+        L"• F2: Durumu kaydet    ·    F3: Durumu yükle    ·    Tab basılı tut: İleri sar\n"
+        L"• F5: Duraklat / Devam    ·    F6: Tek CPU adımı    ·    F7: Ekran görüntüsü\n"
         L"• Video Oynat/Duraklat: P / F10 / Boşluk / Media Play\n"
         L"• Video Durdur / Bölüm Menüsü: Backspace / F9 / Enter / Media Stop\n"
         L"• Video Önceki / Geri Sar |<<: B / F8 / PageUp / , (geri sarmak için basılı tutun)\n"
@@ -872,7 +900,7 @@ static void stop() {
         }
         const DWORD pid = GetProcessId(process);
         EnumWindows(closeChildWindow, static_cast<LPARAM>(pid));
-        if (WaitForSingleObject(process, 500) != WAIT_OBJECT_0) {
+        if (WaitForSingleObject(process, 3000) != WAIT_OBJECT_0) {
             TerminateProcess(process, 0);
             WaitForSingleObject(process, 200);
         }
@@ -954,6 +982,7 @@ static bool launchRom(const std::wstring& romFile) {
     if (settings.soundEnabled) command += L" --sound";
     if (settings.fpsLog) command += L" --profile";
     if (settings.debugLog) command += L" --debug";
+    if (settings.tvOut) command += L" --tv-out";
 
     if (settings.timingMode == 1) command += L" --preset off";
     else if (settings.timingMode == 2) command += L" --timing auto";
@@ -1098,6 +1127,10 @@ static HMENU makeMenu() {
     AppendMenuW(file, MF_STRING, RestartRom, t.menuRestartRom);
     AppendMenuW(file, MF_STRING, StopRom, t.menuStopRom);
     AppendMenuW(file, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(file, MF_STRING, SaveStateCmd, t.menuSaveState);
+    AppendMenuW(file, MF_STRING, LoadStateCmd, t.menuLoadState);
+    AppendMenuW(file, MF_STRING, OpenDataFolderCmd, t.menuOpenDataFolder);
+    AppendMenuW(file, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(file, MF_STRING, ExportDiagZip, L"Export Diagnostic Log (.zip)...");
     AppendMenuW(file, MF_STRING, ExportDiagTxt, L"Export Diagnostic Log (.txt)...");
     AppendMenuW(file, MF_STRING, UploadDiagPaste, L"Upload Log to paste.rs...");
@@ -1186,7 +1219,7 @@ static HWND settingsControl(const wchar_t* cls, const wchar_t* text, int id, int
 }
 
 static void settingsLabel(const wchar_t* text, int x, int y, int w = 620, int h = 24) {
-    settingsControl(L"STATIC", text, 0, x, y, w, h);
+    settingsControl(L"STATIC", text, 0, x, y, w, h, SS_NOPREFIX);
 }
 
 static void comboItem(HWND h, const wchar_t* text) {
@@ -1319,6 +1352,10 @@ static void rebuildSettings() {
         HWND decoder = settingsControl(L"COMBOBOX", L"", 977, 210, 326, 460, 150, CBS_DROPDOWNLIST | WS_TABSTOP);
         for (auto text : t.decoders) comboItem(decoder, text);
         SendMessageW(decoder, CB_SETCURSEL, settings.displayFormat, 0);
+
+        HWND tv = settingsControl(L"BUTTON", t.tvOutCheck,
+                                  969, 210, 372, 620, 28, BS_AUTOCHECKBOX | WS_TABSTOP);
+        SendMessageW(tv, BM_SETCHECK, settings.tvOut ? BST_CHECKED : BST_UNCHECKED, 0);
     } else if (settingsPage == 4) {
         settingsLabel(t.timingHeader, 210, 20);
         HWND timing = settingsControl(L"COMBOBOX", L"", 978, 210, 48, 560, 160, CBS_DROPDOWNLIST | WS_TABSTOP);
@@ -1682,6 +1719,7 @@ static LRESULT CALLBACK settingsProc(HWND h, UINT message, WPARAM w, LPARAM l) {
         case 970: setting = &settings.soundEnabled; break;
         case 973: setting = &settings.integerScale; break;
         case 974: setting = &settings.smoothVideo; break;
+        case 969: setting = &settings.tvOut; break;
         case 979: setting = &settings.fpsLog; break;
         case 965: setting = &settings.debugLog; break;
         }
@@ -1816,6 +1854,10 @@ static LRESULT CALLBACK procedure(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             doExportDiagTxt(w);
         } else if (id == UploadDiagPaste) {
             doUploadDiagPaste(w);
+        } else if (id == SaveStateCmd || id == LoadStateCmd) {
+            if (HWND child = findEmbeddedDisplay()) PostMessageA(child, WM_APP + 3, id == LoadStateCmd, 0);
+        } else if (id == OpenDataFolderCmd) {
+            ShellExecuteW(w, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         } else if (id == StopRom || id == 12) {
             stop();
         } else if (id == ToggleFullscreenCmd) {
@@ -1852,6 +1894,11 @@ static LRESULT CALLBACK procedure(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     }
+    case WM_ACTIVATE:
+        // The key-up of a held key goes to the next window: release it in the game.
+        if (LOWORD(wp) == WA_INACTIVE)
+            if (HWND child = findEmbeddedDisplay()) PostMessageA(child, WM_KILLFOCUS, 0, 0);
+        break;
     case WM_DEVICECHANGE: {
         const auto selected = input.key();
         input.refresh();

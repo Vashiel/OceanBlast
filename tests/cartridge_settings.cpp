@@ -23,9 +23,12 @@ int main() {
     check("Exact video identity is independent of manual timing", oceanblast::identifyCartridge(69206016,0xc24cb643)->video && resolveCartridgeSettings(69206016,0xc24cb643,true,true,4,false).cpuStepsPerTick == 4);
     check("Games and combined cartridges retain unlatched native display", !oceanblast::identifyCartridge(17301504,0xe3e1953e)->video && !oceanblast::identifyCartridge(34603008,0x69ab74c0)->video);
     check("Unknown or wrong-sized images have no video identity", !oceanblast::identifyCartridge(69206015,0xc24cb643) && !oceanblast::identifyCartridge(69206016,0));
-    check("Unknown checksum fallback", resolveCartridgeSettings(17301504,0,true,false,1,false).cpuStepsPerTick == 1);
-    check("Wrong size fallback", resolveCartridgeSettings(17301503,0xd1d6118f,true,false,1,false).cpuStepsPerTick == 1);
-    check("Wade wrong size fallback", resolveCartridgeSettings(17301503,0xeba2a2c3,true,false,1,false).cpuStepsPerTick == 1);
+    check("Unknown checksum fallback", resolveCartridgeSettings(17301504,0,true,false,1,false).cpuStepsPerTick == 3);
+    check("Wrong size fallback", resolveCartridgeSettings(17301503,0xd1d6118f,true,false,1,false).cpuStepsPerTick == 3);
+    check("Wade wrong size fallback", resolveCartridgeSettings(17301503,0xeba2a2c3,true,false,1,false).cpuStepsPerTick == 3);
+    check("Dump without spare bytes uses the same preset", resolveCartridgeSettings(16777216,0x229b69d2,true,false,1,false).cpuStepsPerTick == 4 && oceanblast::identifyCartridge(16777216,0x229b69d2) == oceanblast::identifyCartridge(17301504,0xe3e1953e));
+    check("Raw size with the flat checksum is not a match", !oceanblast::identifyCartridge(17301504,0x229b69d2));
+    check("Language byte is limited to video and combined cartridges", !oceanblast::identifyCartridge(17301504,0xe3e1953e)->languageByte && !oceanblast::identifyCartridge(69206016,0x40a18574)->languageByte && oceanblast::identifyCartridge(69206016,0xc24cb643)->languageByte && oceanblast::identifyCartridge(34603008,0x69ab74c0)->languageByte);
     check("Explicit 1x overrides automatic", resolveCartridgeSettings(17301504,0xd1d6118f,true,true,1,false).cpuStepsPerTick == 1);
     check("Explicit 4x overrides automatic", resolveCartridgeSettings(17301504,0xd1d6118f,true,true,4,false).cpuStepsPerTick == 4);
     check("Disabled profiles", resolveCartridgeSettings(17301504,0xd1d6118f,false,false,1,false).cpuStepsPerTick == 1);
